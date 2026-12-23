@@ -57,7 +57,7 @@ export function LandingPage() {
     <div className="min-h-dvh bg-white text-ink">
       <LandingNav />
 
-      <main>
+      <main id="main-content" tabIndex={-1}>
         <section className="mx-auto max-w-6xl px-4 pb-16 pt-8 sm:px-6 sm:pb-20 sm:pt-12">
           <div className="landing-hero-panel overflow-hidden rounded-[2rem] px-6 py-10 sm:rounded-[2.5rem] sm:px-10 sm:py-14 lg:grid lg:grid-cols-2 lg:items-center lg:gap-8">
             <div className="animate-fade-up text-white">

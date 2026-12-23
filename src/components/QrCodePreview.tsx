@@ -1,12 +1,13 @@
-import { QrBrandedCode } from './QrBrandedCode';
+import { QrBrandedCode, type QrAppearanceOptions } from './QrBrandedCode';
 
 type QrCodePreviewProps = {
   value: string;
   size?: number;
   label?: string;
+  appearance?: QrAppearanceOptions | null;
 };
 
-export function QrCodePreview({ value, size = 128, label }: QrCodePreviewProps) {
+export function QrCodePreview({ value, size = 128, label, appearance }: QrCodePreviewProps) {
   const ariaLabel = label ?? `QR code for ${value}`;
 
   return (
@@ -15,7 +16,7 @@ export function QrCodePreview({ value, size = 128, label }: QrCodePreviewProps) 
       role="img"
       aria-label={ariaLabel}
     >
-      <QrBrandedCode value={value} size={size} />
+      <QrBrandedCode value={value} size={size} appearance={appearance} />
     </div>
   );
 }

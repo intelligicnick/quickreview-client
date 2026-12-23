@@ -61,7 +61,7 @@ export function MobileScreenFrame({
       >
         <div
           className={`flex flex-col overflow-hidden rounded-[1.72rem] bg-white ${
-            compact ? 'aspect-[9/19.5] w-full' : 'min-h-[34rem]'
+            compact ? 'aspect-[9/19.5] w-full' : 'h-[38rem] max-h-[80vh]'
           } ${screenClassName}`}
         >
           {showChrome ? <PhoneStatusBar compact={compact} /> : null}

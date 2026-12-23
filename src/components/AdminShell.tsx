@@ -13,6 +13,7 @@ import {
   Store,
   Users,
   X,
+  Puzzle,
 } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
@@ -124,6 +125,12 @@ const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: 'System',
     items: [
+      {
+        to: '/admin/plugins',
+        label: 'Functions & Plugins',
+        icon: Puzzle,
+        isActive: (p) => p.startsWith('/admin/plugins'),
+      },
       {
         to: '/admin/activity',
         label: 'Activity log',
@@ -291,7 +298,7 @@ export function AdminShell() {
             Live
           </span>
         </div>
-        <main className="min-w-0 flex-1 px-4 py-5 sm:px-5 sm:py-6 lg:px-8">
+        <main id="main-content" tabIndex={-1} className="min-w-0 flex-1 px-4 py-5 sm:px-5 sm:py-6 lg:px-8">
           <Outlet />
         </main>
       </div>

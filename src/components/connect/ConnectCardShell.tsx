@@ -1,5 +1,6 @@
-import { ExternalLink, Mail, Phone, UserPlus, UserRoundPlus } from 'lucide-react';
+import { ExternalLink, Mail, MessageCircle, Phone, UserPlus, UserRoundPlus } from 'lucide-react';
 import { initialsFromName } from '../../lib/initials';
+import { safeExternalHref } from '../../lib/safe-external-url';
 import { BrandMark } from '../BrandMark';
 import { MobileScreenFrame } from '../MobileScreenFrame';
 
@@ -155,7 +156,8 @@ export function ConnectCardShell({
                   rel="noreferrer"
                   className="flex flex-col items-center gap-1 rounded-xl border border-line py-2 text-[11px] font-semibold text-ink no-underline"
                 >
-                  WA
+                  <MessageCircle className="h-4 w-4 text-green-600" aria-hidden />
+                  Whatsapp
                 </a>
               ) : null}
               {canEmail ? (
@@ -173,26 +175,34 @@ export function ConnectCardShell({
           <div className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
             {links.length > 0 ? (
               <ul className="space-y-1.5">
-                {links.map((link) => (
+                {links.map((link) => {
+                  const href = isPreview ? null : safeExternalHref(link.url);
+                  return (
                   <li key={link.id}>
                     {isPreview ? (
                       <span className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] font-medium text-ink">
                         <span className="truncate">{link.label}</span>
                         <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" />
                       </span>
-                    ) : (
+                    ) : href ? (
                       <a
-                        href={link.url}
+                        href={href}
                         target="_blank"
-                        rel="noreferrer"
-                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] font-medium text-ink no-underline hover:border-brand/30"
+                        rel="noreferrer noopener"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-slate-200 bg-white px-3 py-2 text-[13px] font-medium text-ink no-underline hover:border-brand/30 focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-brand"
                       >
                         <span className="truncate">{link.label}</span>
-                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" />
+                        <ExternalLink className="h-3.5 w-3.5 shrink-0 text-slate-400" aria-hidden />
                       </a>
+                    ) : (
+                      <span className="flex items-center justify-between gap-2 rounded-xl border border-line bg-line-soft px-3 py-2 text-[13px] font-medium text-muted">
+                        <span className="truncate">{link.label}</span>
+                        <span className="shrink-0 text-[11px]">Link unavailable</span>
+                      </span>
                     )}
                   </li>
-                ))}
+                  );
+                })}
               </ul>
             ) : (
               <div className="h-full min-h-[8rem]" aria-hidden />

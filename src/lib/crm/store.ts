@@ -64,13 +64,29 @@ function now(): string {
   return new Date().toISOString();
 }
 
-function lineTotal(line: QuotationLine): number {
+export function quotationLineTotal(line: QuotationLine): number {
   const sub = line.quantity * line.unitPrice;
   return sub + sub * (line.taxPercent / 100);
 }
 
+export function quotationSubtotal(lines: QuotationLine[]): number {
+  return lines.reduce((acc, line) => acc + line.quantity * line.unitPrice, 0);
+}
+
+export function quotationTaxTotal(lines: QuotationLine[]): number {
+  return lines.reduce((acc, line) => {
+    const sub = line.quantity * line.unitPrice;
+    return acc + sub * (line.taxPercent / 100);
+  }, 0);
+}
+
+export function previewQuotationNumber(state: CrmState): string {
+  const count = state.quotations.filter((q) => q.documentType === 'quotation').length + 1;
+  return `QT-${String(count).padStart(4, '0')}`;
+}
+
 export function quotationTotal(lines: QuotationLine[], discount: number): number {
-  const sum = lines.reduce((acc, line) => acc + lineTotal(line), 0);
+  const sum = lines.reduce((acc, line) => acc + quotationLineTotal(line), 0);
   return Math.max(0, sum - discount);
 }
 
@@ -236,6 +252,34 @@ export function createQuotation(
     total,
   );
   return quotation;
+}
+
+export function updateDocument(
+  state: CrmState,
+  documentId: string,
+  input: { customerId: string; lines: QuotationLine[]; discount: number },
+): Quotation | null {
+  const doc = state.quotations.find((q) => q.id === documentId);
+  if (!doc) return null;
+  if (doc.documentType === 'invoice' && doc.status === 'paid') return null;
+  if (input.lines.length === 0) return null;
+
+  const total = quotationTotal(input.lines, input.discount);
+  doc.customerId = input.customerId;
+  doc.lines = input.lines.map((line) => ({ ...line }));
+  doc.discount = input.discount;
+  doc.total = total;
+
+  const deal = doc.dealId ? state.sales.find((s) => s.id === doc.dealId) : undefined;
+  if (deal) deal.amount = total;
+
+  const customer = state.customers.find((c) => c.id === input.customerId);
+  if (customer && doc.documentType === 'quotation' && customer.status !== 'won') {
+    customer.status = 'quotation';
+    customer.updatedAt = now();
+  }
+
+  return doc;
 }
 
 export function convertQuotationToInvoice(state: CrmState, quotationId: string): Quotation | null {

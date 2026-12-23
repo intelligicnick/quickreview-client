@@ -1,5 +1,5 @@
-import { useNavigate } from 'react-router-dom';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
+import { useCrmCreateDrawer } from './CrmCreateDrawer';
 import { PageHeader } from '../PageHeader';
 import { Button } from '../ui/Button';
 import { Tabs } from '../ui/Tabs';
@@ -37,6 +37,7 @@ function needsCatalogSync(pathname: string) {
 export function CrmChrome() {
   const location = useLocation();
   const navigate = useNavigate();
+  const { openCustomer, openQuotation, openSale, openPayment } = useCrmCreateDrawer();
   const { state } = useCrm();
   const { selected } = useLocationContext();
   const hideChrome =
@@ -88,16 +89,23 @@ export function CrmChrome() {
         }
         actions={
           <>
-            <Button variant="secondary" size="sm" type="button" onClick={() => navigate(crmPath('customers/new'))}>
+            <Button variant="secondary" size="sm" type="button" onClick={openCustomer}>
               + Customer
             </Button>
-            <Button size="sm" type="button" onClick={() => navigate(crmPath('quotations/new'))}>
+            <Button size="sm" type="button" onClick={() => openQuotation()}>
               + Quotation
+            </Button>
+            <Button variant="secondary" size="sm" type="button" onClick={() => openSale()}>
+              + Sale
+            </Button>
+            <Button variant="secondary" size="sm" type="button" onClick={() => openPayment()}>
+              + Payment
             </Button>
           </>
         }
       />
       <Tabs
+        className="w-full"
         aria-label="CRM sections"
         value={activeTab}
         onChange={(id) => {

@@ -113,6 +113,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
 
     const pathname = window.location.pathname;
+    if (pathname.startsWith('/impersonate')) {
+      setReady(true);
+      return () => {
+        cancelled = true;
+      };
+    }
+
     const marketingOrGuest =
       pathname === '/' || isAuthFormPath(pathname) || isPublicGuestPath(pathname);
 

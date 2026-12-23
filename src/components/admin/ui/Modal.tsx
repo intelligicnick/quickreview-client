@@ -27,7 +27,13 @@ export function Modal({ open, title, onClose, children, wide }: Props) {
 
   return (
     <div className="fixed inset-0 z-[60] flex items-end justify-center p-0 sm:items-center sm:p-4">
-      <button type="button" aria-label="Close dialog" className="absolute inset-0 bg-[#101828]/40" onClick={onClose} />
+      <button
+        type="button"
+        tabIndex={-1}
+        aria-label="Close dialog"
+        className="absolute inset-0 cursor-pointer bg-[#101828]/40"
+        onClick={onClose}
+      />
       <div
         role="dialog"
         aria-modal="true"

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
 import {
   Check,
@@ -15,6 +15,8 @@ import { LockedQrGate } from '../components/LockedQrGate';
 import { PageHeader } from '../components/PageHeader';
 import { QrCodePreview } from '../components/QrCodePreview';
 import { Button } from '../components/ui/Button';
+import { FormSaveBar } from '../components/ui/FormSaveBar';
+import { isSnapshotEqual, snapshotJson } from '../lib/form-snapshot';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { Segmented } from '../components/ui/Segmented';
 import { StatTile } from '../components/ui/StatTile';
@@ -27,6 +29,8 @@ import { api, ApiError } from '../lib/api';
 import { isProductAccessLive, productAccessGateReason } from '../lib/product-access';
 import { formatIndianPhone } from '../lib/format-phone';
 import { useLocationContext } from '../lib/location-context';
+import { qrAppearanceFromContrib, whatsappSharesFromContrib } from '../lib/plugins/contrib';
+import { usePluginContrib } from '../lib/plugins/usePluginContrib';
 
 type Tab = 'qr' | 'stats' | 'inbox' | 'settings';
 type InboxFilter = 'open' | 'all';
@@ -72,6 +76,14 @@ type InboxItem = {
 
 function inboxForFilter(items: InboxItem[], _filter: InboxFilter): InboxItem[] {
   return items;
+}
+
+function aiSettingsPayload(questions: string[], keywords: string[], askUnhappyPhone: boolean) {
+  return {
+    questions: questions.map((q) => q.trim()).filter(Boolean),
+    keywords: [...keywords],
+    askUnhappyPhone,
+  };
 }
 
 const BTN_SECONDARY =
@@ -151,6 +163,9 @@ function reviewShareWhatsAppUrl(publicUrl: string): string {
 
 export function QuickReviewPage() {
   const { selected } = useLocationContext();
+  const pluginContrib = usePluginContrib(selected?.businessId, 'quickreview.qr', selected?.id);
+  const qrAppearance = qrAppearanceFromContrib(pluginContrib);
+  const pluginWhatsappShares = whatsappSharesFromContrib(pluginContrib);
   const [searchParams, setSearchParams] = useSearchParams();
   const [tab, setTabState] = useState<Tab>(() => {
     const t = searchParams.get('tab');
@@ -190,6 +205,8 @@ export function QuickReviewPage() {
   const [inboxFilter, setInboxFilter] = useState<InboxFilter>('open');
   const [linkCopied, setLinkCopied] = useState(false);
   const [askUnhappyPhone, setAskUnhappyPhone] = useState(true);
+  const [settingsSnapshot, setSettingsSnapshot] = useState('');
+  const [settingsSaving, setSettingsSaving] = useState(false);
   const qrWrapRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
@@ -210,9 +227,13 @@ export function QuickReviewPage() {
           setInbox(items);
           const qs =
             (hub.aiReviewQuestions?.length ? hub.aiReviewQuestions : hub.guestReviewQuestions) ?? [];
-          setQuestions(qs.length ? [...qs] : ['What did you like most about working with us?']);
-          setKeywords([...(hub.aiKeywords ?? [])]);
-          setAskUnhappyPhone(hub.askUnhappyPhone ?? true);
+          const nextQuestions = qs.length ? [...qs] : ['What did you like most about working with us?'];
+          const nextKeywords = [...(hub.aiKeywords ?? [])];
+          const nextAsk = hub.askUnhappyPhone ?? true;
+          setQuestions(nextQuestions);
+          setKeywords(nextKeywords);
+          setAskUnhappyPhone(nextAsk);
+          setSettingsSnapshot(snapshotJson(aiSettingsPayload(nextQuestions, nextKeywords, nextAsk)));
           setError(null);
           setSettingsMsg(null);
         }
@@ -255,7 +276,28 @@ export function QuickReviewPage() {
 
   const filteredInbox = inboxForFilter(inbox, inboxFilter);
 
+  const settingsPristine = useMemo(() => {
+    if (!settingsSnapshot) return true;
+    return isSnapshotEqual(
+      settingsSnapshot,
+      snapshotJson(aiSettingsPayload(questions, keywords, askUnhappyPhone)),
+    );
+  }, [settingsSnapshot, questions, keywords, askUnhappyPhone]);
+
   function resetSettingsDraft() {
+    if (!settingsSnapshot) {
+      resetSettingsDraftFromSummary();
+      return;
+    }
+    const snap = JSON.parse(settingsSnapshot) as ReturnType<typeof aiSettingsPayload>;
+    setQuestions(snap.questions.length ? snap.questions : ['What did you like most about working with us?']);
+    setKeywords(snap.keywords);
+    setKeywordDraft('');
+    setAskUnhappyPhone(snap.askUnhappyPhone);
+    setSettingsMsg(null);
+  }
+
+  function resetSettingsDraftFromSummary() {
     if (!summary) return;
     const qs =
       (summary.aiReviewQuestions?.length ? summary.aiReviewQuestions : summary.guestReviewQuestions) ??
@@ -268,8 +310,9 @@ export function QuickReviewPage() {
   }
 
   async function saveAiSettings() {
-    if (!selected) return;
+    if (!selected || settingsPristine) return;
     const reviewQuestions = questions.map((q) => q.trim()).filter(Boolean);
+    setSettingsSaving(true);
     try {
       await api(`/api/locations/${selected.id}/quickreview/settings`, {
         method: 'PATCH',
@@ -279,12 +322,18 @@ export function QuickReviewPage() {
       setSummary(hub);
       const qs =
         (hub.aiReviewQuestions?.length ? hub.aiReviewQuestions : hub.guestReviewQuestions) ?? [];
-      setQuestions(qs.length ? [...qs] : questions);
-      setKeywords([...(hub.aiKeywords ?? [])]);
-      setAskUnhappyPhone(hub.askUnhappyPhone ?? true);
+      const nextQuestions = qs.length ? [...qs] : reviewQuestions;
+      const nextKeywords = [...(hub.aiKeywords ?? [])];
+      const nextAsk = hub.askUnhappyPhone ?? true;
+      setQuestions(nextQuestions);
+      setKeywords(nextKeywords);
+      setAskUnhappyPhone(nextAsk);
+      setSettingsSnapshot(snapshotJson(aiSettingsPayload(nextQuestions, nextKeywords, nextAsk)));
       setSettingsMsg('AI settings saved');
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not save AI settings');
+    } finally {
+      setSettingsSaving(false);
     }
   }
 
@@ -369,7 +418,12 @@ export function QuickReviewPage() {
                         ref={qrWrapRef}
                         className="flex shrink-0 justify-center rounded-xl border border-line bg-white p-3 sm:w-44"
                       >
-                        <QrCodePreview value={summary.publicUrl} size={148} label="Review QR code" />
+                        <QrCodePreview
+                          value={summary.publicUrl}
+                          size={148}
+                          label="Review QR code"
+                          appearance={qrAppearance}
+                        />
                       </div>
                       <div className="min-w-0 flex-1">
                         <h2 className="text-lg font-bold">Your review QR &amp; link</h2>
@@ -413,6 +467,17 @@ export function QuickReviewPage() {
                           >
                             Share on WhatsApp
                           </a>
+                          {pluginWhatsappShares.map((share) => (
+                            <a
+                              key={share.href}
+                              href={share.href}
+                              target="_blank"
+                              rel="noreferrer"
+                              className={BTN_SECONDARY}
+                            >
+                              {share.label}
+                            </a>
+                          ))}
                           <a href={summary.publicPath} target="_blank" rel="noreferrer" className={BTN_SECONDARY}>
                             <ExternalLink className="h-4 w-4" />
                             Open guest page ↗
@@ -840,14 +905,14 @@ export function QuickReviewPage() {
                 </div>
               </section>
 
-              <div className="mt-5 flex flex-wrap items-center justify-end gap-2">
-                <button type="button" className={BTN_SECONDARY} onClick={resetSettingsDraft}>
-                  Discard
-                </button>
-                <button type="button" className={BTN_PRIMARY} onClick={() => void saveAiSettings()}>
-                  Save changes
-                </button>
-              </div>
+              <FormSaveBar
+                className="mt-5"
+                pristine={settingsPristine}
+                busy={settingsSaving}
+                onDiscard={resetSettingsDraft}
+                onSave={() => void saveAiSettings()}
+                saveLabel="Save changes"
+              />
               {settingsMsg ? <p className="mt-2 text-sm text-brand-dark">{settingsMsg}</p> : null}
             </div>
           ) : null}

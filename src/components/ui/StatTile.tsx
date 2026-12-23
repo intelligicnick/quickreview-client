@@ -7,6 +7,7 @@ export function StatTile({
   helper,
   accentClassName,
   onClick,
+  compact = false,
   className,
 }: {
   label: string;
@@ -14,32 +15,40 @@ export function StatTile({
   helper?: ReactNode;
   accentClassName?: string;
   onClick?: () => void;
+  compact?: boolean;
   className?: string;
 }) {
   const inner = (
     <>
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted">{label}</p>
-      <p className={cn('mt-2 font-display text-[34px] font-semibold leading-none tabular-nums', accentClassName)}>
+      <p className={cn('font-semibold uppercase tracking-wide text-muted', compact ? 'text-[10px]' : 'text-xs')}>
+        {label}
+      </p>
+      <p
+        className={cn(
+          'font-display font-semibold leading-none tabular-nums',
+          compact ? 'mt-1 text-xl' : 'mt-2 text-[34px]',
+          accentClassName,
+        )}
+      >
         {value}
       </p>
-      {helper ? <p className="mt-1.5 text-xs text-muted">{helper}</p> : null}
+      {helper ? <p className={cn('text-muted', compact ? 'mt-1 line-clamp-2 text-[10px] leading-snug' : 'mt-1.5 text-xs')}>{helper}</p> : null}
     </>
   );
+
+  const shell = compact ? 'rounded-xl border border-line bg-white p-2.5' : 'rounded-2xl border border-line bg-white p-4';
 
   if (onClick) {
     return (
       <button
         type="button"
         onClick={onClick}
-        className={cn(
-          'w-full rounded-2xl border border-line bg-white p-4 text-left hover:border-brand/30',
-          className,
-        )}
+        className={cn('w-full text-left hover:border-brand/30', shell, className)}
       >
         {inner}
       </button>
     );
   }
 
-  return <div className={cn('rounded-2xl border border-line bg-white p-4', className)}>{inner}</div>;
+  return <div className={cn(shell, className)}>{inner}</div>;
 }

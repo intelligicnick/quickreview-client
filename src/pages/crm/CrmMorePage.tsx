@@ -1,5 +1,6 @@
 import { ChevronRight, Package, FileText, BarChart3, Users, Settings, Building2 } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { CrmSubpage } from '../../components/crm/CrmSubpage';
 import { catalogLabel, salesLabel } from '../../lib/crm/terminology';
 import { useCrm } from '../../lib/crm/context';
 
@@ -18,21 +19,19 @@ export function CrmMorePage() {
   const bt = state.profile?.businessType;
 
   return (
-    <div className="space-y-4">
-      <h1 className="font-display text-2xl font-bold">More</h1>
+    <CrmSubpage title="More" description="Catalog, pipeline, reports, and workspace settings.">
       <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
         {LINKS.map((item) => {
-          const label =
-            item.labelKey === 'catalog' ? catalogLabel(bt) : item.label ?? '';
+          const label = item.labelKey === 'catalog' ? catalogLabel(bt) : item.label ?? '';
           return (
             <li key={item.to}>
               <Link to={item.to} className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-paper">
-                <item.icon className="h-5 w-5 text-brand" />
+                <item.icon className="h-5 w-5 text-brand" aria-hidden />
                 <div className="min-w-0 flex-1">
                   <p className="font-semibold">{label}</p>
                   <p className="text-xs text-muted">{item.desc}</p>
                 </div>
-                <ChevronRight className="h-5 w-5 text-muted" />
+                <ChevronRight className="h-5 w-5 text-muted" aria-hidden />
               </Link>
             </li>
           );
@@ -41,6 +40,6 @@ export function CrmMorePage() {
       <p className="text-center text-xs text-muted">
         {salesLabel(bt)} · Customers · Follow-ups — one simple CRM
       </p>
-    </div>
+    </CrmSubpage>
   );
 }

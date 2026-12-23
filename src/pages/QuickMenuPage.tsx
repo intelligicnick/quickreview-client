@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
+import { isSnapshotEqual, snapshotJson } from '../lib/form-snapshot';
 import { Link } from 'react-router-dom';
-import { Lock, Plus, Trash2 } from 'lucide-react';
+import { GripVertical, Lock, Pencil, Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { CommerceSectionSwitch } from '../components/quickcommerce/CommerceSectionSwitch';
 import type { MenuImagePlaceholder } from '../components/menu/MenuItemImageCarousel';
@@ -8,6 +9,7 @@ import { MenuGuestPreview } from '../components/menu/MenuGuestPreview';
 import { MenuItemPhotoUpload } from '../components/quickcommerce/MenuItemPhotoUpload';
 import { CatalogCategoryPills } from '../components/quickcommerce/CatalogCategoryPills';
 import { CatalogActionMenu } from '../components/quickcommerce/CatalogActionMenu';
+import { CatalogAddItemForm } from '../components/quickcommerce/CatalogAddItemForm';
 import { CatalogItemCard } from '../components/quickcommerce/CatalogItemCard';
 import { CatalogWorkspaceTabs } from '../components/quickcommerce/CatalogWorkspaceTabs';
 import { CategoryPriceVariantsEditor } from '../components/quickcommerce/CategoryPriceVariantsEditor';
@@ -17,11 +19,19 @@ import { CatalogBulkImport } from '../components/quickcommerce/CatalogBulkImport
 import { CatalogBannerUpload } from '../components/quickcommerce/CatalogBannerUpload';
 import { CatalogOffersSection } from '../components/quickcommerce/CatalogOffersSection';
 import { QuickCommerceOnboarding } from '../components/quickcommerce/QuickCommerceOnboarding';
+import { QuickCommerceCartSettings } from '../components/quickcommerce/QuickCommerceCartSettings';
+import { QuickCommerceCatalogLayoutSettings } from '../components/quickcommerce/QuickCommerceCatalogLayoutSettings';
+import { QuickCommerceOrdersPanel } from '../components/quickcommerce/QuickCommerceOrdersPanel';
+import { QuickCommerceCombosPanel } from '../components/quickcommerce/QuickCommerceCombosPanel';
+import type { MenuCombo } from '../lib/menu-combos';
+import type { CatalogGuestLayout } from '../lib/catalog-guest-layout';
 import { QrProductCard } from '../components/QrProductCard';
 import { productStatusLabel } from '../lib/location-workspace';
 import { api, ApiError } from '../lib/api';
+import { fetchMenuOrders } from '../lib/menu-orders';
 import { isProductAccessLive, productAccessGateReason } from '../lib/product-access';
 import { useLocationContext } from '../lib/location-context';
+import { dragIdFromDataTransfer, reorderById } from '../lib/reorder';
 import {
   formatMenuItemPrice,
   itemPriceOptionsFromDraft,
@@ -32,6 +42,10 @@ import {
   type ProductOptionDraft,
   variantPricesFromDraft,
 } from '../lib/menu-pricing';
+import {
+  catalogBundlesTabIsCombos,
+  catalogBundlesTabLabel,
+} from '../lib/catalog-bundles-tab';
 
 type MenuItem = {
   id: string;
@@ -43,6 +57,7 @@ type MenuItem = {
   isNonVeg: boolean;
   isAvailable: boolean;
   isFeatured?: boolean;
+  isCombo?: boolean;
   isMultiPriced?: boolean;
   displayPriceInr?: number | null;
   variantPrices?: { variantId: string; priceInr: number }[];
@@ -58,14 +73,23 @@ type MenuCategory = {
 
 type ItemDraft = {
   name: string;
+  description: string;
   price: string;
   isNonVeg: boolean;
   variantPrices: Record<string, string>;
   productOptions: ProductOptionDraft[];
 };
 
+const ITEM_DESCRIPTION_HINT =
+  'Optional. Blank lines = new paragraph; lines starting with - or 1. become lists.';
+
 function emptyItemDraft(): ItemDraft {
-  return { name: '', price: '', isNonVeg: false, variantPrices: {}, productOptions: [] };
+  return { name: '', description: '', price: '', isNonVeg: false, variantPrices: {}, productOptions: [] };
+}
+
+function descriptionPayload(description: string): string | null {
+  const trimmed = description.trim();
+  return trimmed.length > 0 ? trimmed : null;
 }
 
 type CatalogTab = { id: string; label: string; enabled: boolean };
@@ -103,7 +127,11 @@ type Hub = {
   priceVariantScope: 'category' | 'product';
   imagePlaceholder: MenuImagePlaceholder;
   catalogBannerUrl?: string | null;
+  menuCartEnabled?: boolean;
+  catalogGuestLayout?: CatalogGuestLayout | null;
+  effectiveCatalogGuestLayout?: CatalogGuestLayout;
   categories: MenuCategory[];
+  combos?: MenuCombo[];
 };
 
 function categoryLabel(
@@ -125,10 +153,14 @@ export function QuickMenuPage() {
   const [itemDrafts, setItemDrafts] = useState<Record<string, ItemDraft>>({});
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
   const [editDraft, setEditDraft] = useState<ItemDraft>(emptyItemDraft());
+  const [editSnapshot, setEditSnapshot] = useState('');
   const [workspaceTab, setWorkspaceTab] = useState('primary');
+  const [newOrderCount, setNewOrderCount] = useState(0);
   const [changingCategory, setChangingCategory] = useState(false);
-  const [selectedCategoryId, setSelectedCategoryId] = useState<string | null>(null);
+  const [selectedCategoryId, setSelectedCategoryId] = useState<string | 'all'>('all');
   const [showAddCategoryField, setShowAddCategoryField] = useState(false);
+  const [itemDragOverId, setItemDragOverId] = useState<string | null>(null);
+  const [bundleCategoryDragOverId, setBundleCategoryDragOverId] = useState<string | null>(null);
 
   useEffect(() => {
     if (!selected) {
@@ -154,11 +186,14 @@ export function QuickMenuPage() {
 
   useEffect(() => {
     if (!hub?.categories.length) {
-      setSelectedCategoryId(null);
+      setSelectedCategoryId('all');
       return;
     }
-    if (!selectedCategoryId || !hub.categories.some((c) => c.id === selectedCategoryId)) {
-      setSelectedCategoryId(hub.categories[0].id);
+    if (
+      selectedCategoryId !== 'all' &&
+      !hub.categories.some((c) => c.id === selectedCategoryId)
+    ) {
+      setSelectedCategoryId('all');
     }
   }, [hub?.categories, selectedCategoryId]);
 
@@ -178,15 +213,41 @@ export function QuickMenuPage() {
     );
   }, [hub]);
 
+  const comboCount = hub?.combos?.length ?? 0;
+
+  const bundlesIsCombos = catalogBundlesTabIsCombos(hub?.copy?.tabs);
+  const bundlesTabLabel = catalogBundlesTabLabel(hub?.copy?.tabs);
+
   const workspaceTabs = useMemo(() => {
     const tabs = hub?.copy?.tabs;
     if (!tabs) return [];
     return tabs.map((tab) => {
       if (tab.id === 'unavailable') return { ...tab, label: `${tab.label} (${unavailableCount})` };
       if (tab.id === 'featured') return { ...tab, label: `${tab.label} (${featuredCount})` };
+      if (tab.id === 'orders' && newOrderCount > 0) {
+        return { ...tab, label: `${tab.label} (${newOrderCount})` };
+      }
+      if (tab.id === 'bundles' && bundlesIsCombos && comboCount > 0) {
+        return { ...tab, label: `${tab.label} (${comboCount})` };
+      }
       return tab;
     });
-  }, [hub?.copy?.tabs, unavailableCount, featuredCount]);
+  }, [hub?.copy?.tabs, unavailableCount, featuredCount, newOrderCount, bundlesIsCombos, comboCount]);
+
+  useEffect(() => {
+    if (!selected?.id || !hub?.menuCartEnabled) {
+      setNewOrderCount(0);
+      return;
+    }
+    let cancelled = false;
+    void fetchMenuOrders(selected.id).then((rows) => {
+      if (cancelled) return;
+      setNewOrderCount(rows.filter((o) => o.status === 'new').length);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [selected?.id, hub?.menuCartEnabled, workspaceTab]);
 
   async function reload() {
     if (!selected) return;
@@ -277,6 +338,80 @@ export function QuickMenuPage() {
     }
   }
 
+  async function persistCategoryOrder(ordered: MenuCategory[]) {
+    if (!selected || !hub) return;
+    const prev = hub.categories;
+    setHub({ ...hub, categories: ordered });
+    setError(null);
+    try {
+      const tasks: Promise<unknown>[] = [];
+      for (let index = 0; index < ordered.length; index++) {
+        const cat = ordered[index]!;
+        const oldIndex = prev.findIndex((row) => row.id === cat.id);
+        if (oldIndex === index) continue;
+        tasks.push(
+          api(`/api/locations/${selected.id}/quickmenu/categories/${cat.id}`, {
+            method: 'PATCH',
+            body: { sortOrder: index },
+          }),
+        );
+      }
+      if (tasks.length) await Promise.all(tasks);
+      await reload();
+    } catch (err) {
+      setHub({ ...hub, categories: prev });
+      setError(err instanceof ApiError ? err.message : 'Could not reorder categories');
+    }
+  }
+
+  function reorderCategories(fromId: string, toId: string) {
+    if (!hub) return;
+    const next = reorderById(hub.categories, fromId, toId);
+    if (!next) return;
+    void persistCategoryOrder(next);
+  }
+
+  async function persistItemOrder(categoryId: string, ordered: MenuItem[]) {
+    if (!selected || !hub) return;
+    const prevCategories = hub.categories;
+    setHub({
+      ...hub,
+      categories: hub.categories.map((cat) =>
+        cat.id === categoryId ? { ...cat, items: ordered } : cat,
+      ),
+    });
+    setError(null);
+    try {
+      const prevItems = prevCategories.find((c) => c.id === categoryId)?.items ?? [];
+      const tasks: Promise<unknown>[] = [];
+      for (let index = 0; index < ordered.length; index++) {
+        const item = ordered[index]!;
+        const oldIndex = prevItems.findIndex((row) => row.id === item.id);
+        if (oldIndex === index) continue;
+        tasks.push(
+          api(`/api/locations/${selected.id}/quickmenu/items/${item.id}`, {
+            method: 'PATCH',
+            body: { sortOrder: index },
+          }),
+        );
+      }
+      if (tasks.length) await Promise.all(tasks);
+      await reload();
+    } catch (err) {
+      setHub({ ...hub, categories: prevCategories });
+      setError(err instanceof ApiError ? err.message : 'Could not reorder products');
+    }
+  }
+
+  function reorderItems(categoryId: string, fromId: string, toId: string) {
+    if (!hub) return;
+    const category = hub.categories.find((c) => c.id === categoryId);
+    if (!category) return;
+    const next = reorderById(category.items, fromId, toId);
+    if (!next) return;
+    void persistItemOrder(categoryId, next);
+  }
+
   async function addItem(categoryId: string) {
     if (!selected || !hub) return;
     const category = hub.categories.find((row) => row.id === categoryId);
@@ -288,6 +423,7 @@ export function QuickMenuPage() {
 
     let body: Record<string, unknown> = {
       name: draft.name.trim(),
+      description: descriptionPayload(draft.description),
       isNonVeg: draft.isNonVeg,
     };
 
@@ -341,28 +477,34 @@ export function QuickMenuPage() {
           name: row.name,
           price: String(item.variantPrices?.find((p) => p.variantId === row.id)?.priceInr ?? ''),
         }));
-    setEditDraft({
+    const draft: ItemDraft = {
       name: item.name,
+      description: item.description ?? '',
       price: item.priceInr != null ? String(item.priceInr) : '',
       isNonVeg: item.isNonVeg,
       variantPrices,
       productOptions,
-    });
+    };
     if (categoryScoped && variants.length === 1 && item.variantPrices?.[0]) {
-      setEditDraft((d) => ({
-        ...d,
-        price: String(item.variantPrices![0]!.priceInr),
-      }));
+      draft.price = String(item.variantPrices[0]!.priceInr);
     }
+    setEditDraft(draft);
+    setEditSnapshot(snapshotJson(draft));
   }
 
+  const editPristine = useMemo(() => {
+    if (!editSnapshot || !editingItemId) return true;
+    return isSnapshotEqual(editSnapshot, snapshotJson(editDraft));
+  }, [editSnapshot, editDraft, editingItemId]);
+
   async function saveEditItem(category: MenuCategory) {
-    if (!selected || !editingItemId || !hub) return;
+    if (!selected || !editingItemId || !hub || editPristine) return;
     const categoryScoped = hub.priceVariantScope === 'category';
     const variants = category.priceVariants ?? [];
 
     let body: Record<string, unknown> = {
       name: editDraft.name.trim(),
+      description: descriptionPayload(editDraft.description),
       isNonVeg: editDraft.isNonVeg,
     };
 
@@ -444,10 +586,23 @@ export function QuickMenuPage() {
   const copy = hub?.copy;
   const imagePlaceholder = hub?.imagePlaceholder ?? 'retail';
   const categoryScoped = hub?.priceVariantScope === 'category';
-  const activeCategory =
-    hub?.categories.find((c) => c.id === selectedCategoryId) ?? hub?.categories[0] ?? null;
+  const categoriesInView =
+    hub == null
+      ? []
+      : selectedCategoryId === 'all'
+        ? hub.categories
+        : hub.categories.filter((c) => c.id === selectedCategoryId);
   const featuredTabLabel =
     hub?.copy?.tabs.find((t) => t.id === 'featured')?.label ?? "Today's Special";
+  const comboTabLabel =
+    hub?.copy?.tabs.find((t) => t.id === 'bundles')?.label ?? 'Combos';
+  const previewCategoryPill =
+    workspaceTab === 'bundles' && bundlesIsCombos
+      ? ('combos' as const)
+      : workspaceTab === 'featured'
+        ? ('featured' as const)
+        : selectedCategoryId;
+  const guestCatalogLayout: CatalogGuestLayout = hub?.effectiveCatalogGuestLayout ?? 'list';
 
   const offerRows = useMemo(() => {
     if (!hub) return { featured: [], candidates: [] };
@@ -476,6 +631,97 @@ export function QuickMenuPage() {
     }
     return { featured, candidates };
   }, [hub]);
+
+  const allCatalogEntries = useMemo(() => {
+    if (!hub) return [];
+    return hub.categories.flatMap((category) =>
+      category.items.map((item) => ({ item, category })),
+    );
+  }, [hub]);
+
+  const unavailableCatalogEntries = useMemo(() => {
+    if (!hub) return [];
+    return hub.categories.flatMap((category) =>
+      category.items
+        .filter((item) => !item.isAvailable)
+        .map((item) => ({ item, category })),
+    );
+  }, [hub]);
+
+  function renderCatalogItemEdit(
+    category: MenuCategory,
+    item: MenuItem,
+    variants: MenuCategory['priceVariants'],
+  ) {
+    const variantList = variants ?? [];
+    return (
+      <div className="space-y-2 border border-line bg-white p-3 sm:p-4">
+        {selected ? (
+          <MenuItemPhotoUpload
+            locationId={selected.id}
+            itemId={item.id}
+            imageUrls={item.imageUrls}
+            placeholder={imagePlaceholder}
+            onUpdated={reload}
+          />
+        ) : null}
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            className="min-w-[8rem] flex-1 rounded-lg border border-line px-2.5 py-1.5 text-sm"
+            value={editDraft.name}
+            onChange={(e) => setEditDraft((d) => ({ ...d, name: e.target.value }))}
+          />
+          {categoryScoped ? (
+            <MenuItemPriceInputs
+              compact
+              variants={variantList}
+              singlePrice={editDraft.price}
+              variantPrices={editDraft.variantPrices}
+              onSinglePriceChange={(value) => setEditDraft((d) => ({ ...d, price: value }))}
+              onVariantPriceChange={(variantId, value) =>
+                setEditDraft((d) => ({
+                  ...d,
+                  variantPrices: { ...d.variantPrices, [variantId]: value },
+                }))
+              }
+            />
+          ) : (
+            <ItemPriceVariantsEditor
+              options={editDraft.productOptions}
+              singlePrice={editDraft.price}
+              onOptionsChange={(productOptions) => setEditDraft((d) => ({ ...d, productOptions }))}
+              onSinglePriceChange={(value) => setEditDraft((d) => ({ ...d, price: value }))}
+            />
+          )}
+        </div>
+        <input
+          type="text"
+          placeholder="Description (optional)"
+          className="w-full rounded-lg border border-line px-2.5 py-1.5 text-sm"
+          value={editDraft.description}
+          onChange={(e) => setEditDraft((d) => ({ ...d, description: e.target.value }))}
+        />
+        <p className="text-[11px] text-muted">{ITEM_DESCRIPTION_HINT}</p>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            disabled={editPristine}
+            onClick={() => void saveEditItem(category)}
+            className="rounded-lg bg-brand px-3 py-1 text-xs font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
+          >
+            Save
+          </button>
+          <button
+            type="button"
+            onClick={() => setEditingItemId(null)}
+            className="rounded-lg border border-line px-3 py-1 text-xs font-semibold"
+          >
+            Cancel
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -605,6 +851,15 @@ export function QuickMenuPage() {
                     bannerUrl={hub.catalogBannerUrl ?? null}
                     onUpdated={reload}
                   />
+                  <div className="mt-4 rounded-2xl border border-line bg-white p-4">
+                    <QuickCommerceCatalogLayoutSettings
+                      locationId={selected.id}
+                      onSaved={() => void reload()}
+                    />
+                  </div>
+                  <div className="mt-4 rounded-2xl border border-line bg-white p-4">
+                    <QuickCommerceCartSettings locationId={selected.id} />
+                  </div>
                   <label className="mt-4 block rounded-2xl border border-line bg-white p-4 text-sm">
                     <span className="font-semibold">Custom slug</span>
                     <input
@@ -620,7 +875,22 @@ export function QuickMenuPage() {
                 </div>
               ) : null}
 
-              {workspaceTab === 'bundles' ? (
+              {workspaceTab === 'bundles' && bundlesIsCombos && selected ? (
+                <QuickCommerceCombosPanel
+                  locationId={selected.id}
+                  itemLabel={copy.itemLabel}
+                  bundleTabLabel={bundlesTabLabel}
+                  combos={hub.combos ?? []}
+                  categories={hub.categories}
+                  categoryScoped={categoryScoped}
+                  imagePlaceholder={imagePlaceholder}
+                  onChanged={() => void reload()}
+                  onError={(msg) => setError(msg || null)}
+                  onMessage={(msg) => setMessage(msg)}
+                />
+              ) : null}
+
+              {workspaceTab === 'bundles' && !bundlesIsCombos ? (
                 <div className="mt-6">
                   <p className="text-sm text-muted">
                     Organise {copy.categoryLabelPlural.toLowerCase()} — add products on the Products tab.
@@ -651,9 +921,34 @@ export function QuickMenuPage() {
                       {hub.categories.map((category) => (
                         <li
                           key={category.id}
-                          className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3"
+                          className={`flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-line bg-white px-4 py-3 ${
+                            bundleCategoryDragOverId === category.id ? 'ring-2 ring-brand/30' : ''
+                          }`}
+                          onDragOver={(e) => {
+                            e.preventDefault();
+                            setBundleCategoryDragOverId(category.id);
+                          }}
+                          onDragLeave={() => setBundleCategoryDragOverId(null)}
+                          onDrop={(e) => {
+                            e.preventDefault();
+                            setBundleCategoryDragOverId(null);
+                            const fromId = dragIdFromDataTransfer(e.dataTransfer);
+                            if (fromId && fromId !== category.id) reorderCategories(fromId, category.id);
+                          }}
                         >
-                          <div>
+                          <button
+                            type="button"
+                            draggable
+                            aria-label={`Drag to reorder ${category.name}`}
+                            className="cursor-grab touch-none text-muted/50 active:cursor-grabbing"
+                            onDragStart={(e) => {
+                              e.dataTransfer.setData('text/plain', category.id);
+                              e.dataTransfer.effectAllowed = 'move';
+                            }}
+                          >
+                            <GripVertical className="h-5 w-5" aria-hidden />
+                          </button>
+                          <div className="min-w-0 flex-1">
                             <p className="font-semibold">{category.name}</p>
                             <p className="text-xs text-muted">
                               {category.items.length}{' '}
@@ -708,11 +1003,64 @@ export function QuickMenuPage() {
                 />
               ) : null}
 
+              {workspaceTab === 'orders' && selected ? (
+                <div className="mt-6">
+                  <QuickCommerceOrdersPanel
+                    locationId={selected.id}
+                  />
+                </div>
+              ) : null}
+
+              {workspaceTab === 'unavailable' ? (
+                <div className="mt-6 overflow-hidden rounded-2xl border border-line bg-white">
+                  {unavailableCatalogEntries.length === 0 ? (
+                    <p className="px-4 py-10 text-center text-sm text-muted">
+                      Nothing hidden — items you turn off in the catalogue will appear here and on the guest
+                      menu under {copy.tabs.find((t) => t.id === 'unavailable')?.label ?? 'Not available'}.
+                    </p>
+                  ) : (
+                    <ul className="divide-y divide-line">
+                      {unavailableCatalogEntries.map(({ item, category }) => (
+                        <li key={item.id}>
+                          <CatalogItemCard
+                            itemId={item.id}
+                            name={item.name}
+                            description={item.description}
+                            priceLabel={formatMenuItemPrice(item)}
+                            variantRows={menuItemVariantRows(
+                              item,
+                              itemPriceVariants(
+                                item,
+                                category.priceVariants ?? [],
+                                categoryScoped,
+                              ),
+                            )}
+                            imageUrls={item.imageUrls}
+                            imageUrl={item.imageUrl}
+                            imagePlaceholder={imagePlaceholder}
+                            showVegBadge={copy.showVegBadge}
+                            isNonVeg={item.isNonVeg}
+                            isAvailable={item.isAvailable}
+                            onToggleAvailable={(next) => void toggleItemAvailable(item, next)}
+                            onEdit={() => startEditItem(item, category, categoryScoped)}
+                            onRemove={() => void removeItem(item.id)}
+                            onToggleFeatured={(next) => void toggleItemFeatured(item.id, next)}
+                            isFeatured={item.isFeatured}
+                          />
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : null}
+
               {workspaceTab !== 'primary' &&
               workspaceTab !== 'bundles' &&
               workspaceTab !== 'qr' &&
               workspaceTab !== 'import' &&
-              workspaceTab !== 'featured' ? (
+              workspaceTab !== 'featured' &&
+              workspaceTab !== 'orders' &&
+              workspaceTab !== 'unavailable' ? (
                 <div className="mt-6 rounded-2xl border border-dashed border-line bg-paper px-5 py-10 text-center">
                   <p className="font-semibold">{copy.tabs.find((t) => t.id === workspaceTab)?.label}</p>
                   <p className="mt-2 text-sm text-muted">This section is on the roadmap — your categories still work below.</p>
@@ -725,6 +1073,7 @@ export function QuickMenuPage() {
                     categories={hub.categories}
                     activeId={selectedCategoryId}
                     onSelect={setSelectedCategoryId}
+                    onReorder={reorderCategories}
                     addLabel={copy.addCategory}
                     newName={newCategory}
                     onNewNameChange={setNewCategory}
@@ -739,13 +1088,60 @@ export function QuickMenuPage() {
 
                   {hub.categories.length === 0 ? (
                     <p className="text-sm text-muted">No {copy.categoryLabel.toLowerCase()} yet.</p>
-                  ) : activeCategory ? (
-                    (() => {
-                      const category = activeCategory;
+                  ) : selectedCategoryId === 'all' ? (
+                    <div className="mt-4 overflow-hidden rounded-2xl border border-line bg-white">
+                      <div className="hidden gap-3 border-b border-line bg-surface-2 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted sm:grid sm:grid-cols-[minmax(0,1fr)_8rem_5rem]">
+                        <span>Product</span>
+                        <span>Price</span>
+                        <span className="text-right">Edit</span>
+                      </div>
+                      <ul className="divide-y divide-line">
+                        {allCatalogEntries.length === 0 ? (
+                          <li className="px-4 py-10 text-center text-sm text-muted">
+                            No {copy.itemLabelPlural.toLowerCase()} yet — pick a category to add items.
+                          </li>
+                        ) : null}
+                        {allCatalogEntries.map(({ item, category }) => (
+                          <li key={item.id}>
+                            {editingItemId === item.id ? (
+                              renderCatalogItemEdit(
+                                category,
+                                item,
+                                category.priceVariants ?? [],
+                              )
+                            ) : (
+                              <div className="flex flex-wrap items-center gap-3 px-4 py-3 sm:grid sm:grid-cols-[minmax(0,1fr)_8rem_5rem] sm:items-center">
+                                <div className="min-w-0 flex-1">
+                                  <p className="font-semibold text-ink">{item.name}</p>
+                                  <p className="text-xs text-muted">{category.name}</p>
+                                </div>
+                                <p className="font-semibold tabular-nums text-ink">
+                                  {formatMenuItemPrice(item)}
+                                </p>
+                                <div className="flex justify-end sm:justify-end">
+                                  <button
+                                    type="button"
+                                    onClick={() =>
+                                      startEditItem(item, category, categoryScoped ?? false)
+                                    }
+                                    className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-line px-3 text-xs font-semibold text-ink hover:border-brand/40"
+                                  >
+                                    <Pencil className="h-3.5 w-3.5" aria-hidden />
+                                    Edit
+                                  </button>
+                                </div>
+                              </div>
+                            )}
+                          </li>
+                        ))}
+                      </ul>
+                    </div>
+                  ) : (
+                    categoriesInView.map((category) => {
                       const draft = itemDrafts[category.id] ?? emptyItemDraft();
                       const variants = category.priceVariants ?? [];
                       return (
-                        <div>
+                        <div key={category.id}>
                           <div className="flex flex-wrap items-center justify-between gap-3">
                             <h2 className="text-lg font-bold text-ink">{category.name}</h2>
                             <div className="flex flex-wrap items-center gap-2">
@@ -810,78 +1206,23 @@ export function QuickMenuPage() {
                                 No products in this category yet — add one below.
                               </li>
                             ) : null}
-                            {category.items.map((item) => {
+                            {category.items
+                              .filter((item) => item.isAvailable)
+                              .map((item) => {
                               return (
                                 <li key={item.id}>
                                   {editingItemId === item.id ? (
-                                    <div className="space-y-2 rounded-2xl border border-line bg-white p-4">
-                                      {selected ? (
-                                        <MenuItemPhotoUpload
-                                          locationId={selected.id}
-                                          itemId={item.id}
-                                          imageUrls={item.imageUrls}
-                                          placeholder={imagePlaceholder}
-                                          onUpdated={reload}
-                                        />
-                                      ) : null}
-                                      <input
-                                        className="w-full rounded-lg border border-line px-2 py-1.5"
-                                        value={editDraft.name}
-                                        onChange={(e) =>
-                                          setEditDraft((d) => ({ ...d, name: e.target.value }))
-                                        }
-                                      />
-                                      <div className="flex flex-wrap gap-2">
-                                        {categoryScoped ? (
-                                          <MenuItemPriceInputs
-                                            variants={variants}
-                                            singlePrice={editDraft.price}
-                                            variantPrices={editDraft.variantPrices}
-                                            onSinglePriceChange={(value) =>
-                                              setEditDraft((d) => ({ ...d, price: value }))
-                                            }
-                                            onVariantPriceChange={(variantId, value) =>
-                                              setEditDraft((d) => ({
-                                                ...d,
-                                                variantPrices: {
-                                                  ...d.variantPrices,
-                                                  [variantId]: value,
-                                                },
-                                              }))
-                                            }
-                                          />
-                                        ) : (
-                                          <ItemPriceVariantsEditor
-                                            options={editDraft.productOptions}
-                                            singlePrice={editDraft.price}
-                                            onOptionsChange={(productOptions) =>
-                                              setEditDraft((d) => ({ ...d, productOptions }))
-                                            }
-                                            onSinglePriceChange={(value) =>
-                                              setEditDraft((d) => ({ ...d, price: value }))
-                                            }
-                                          />
-                                        )}
-                                      </div>
-                                      <div className="flex gap-2">
-                                        <button
-                                          type="button"
-                                          onClick={() => void saveEditItem(category)}
-                                          className="rounded-lg bg-brand px-3 py-1 text-xs font-semibold text-white"
-                                        >
-                                          Save
-                                        </button>
-                                        <button
-                                          type="button"
-                                          onClick={() => setEditingItemId(null)}
-                                          className="rounded-lg border border-line px-3 py-1 text-xs font-semibold"
-                                        >
-                                          Cancel
-                                        </button>
-                                      </div>
-                                    </div>
+                                    renderCatalogItemEdit(category, item, variants)
                                   ) : (
                                     <CatalogItemCard
+                                      itemId={item.id}
+                                      onReorder={(fromId, toId) =>
+                                        reorderItems(category.id, fromId, toId)
+                                      }
+                                      dragOver={itemDragOverId === item.id}
+                                      onDragOverChange={(over) =>
+                                        setItemDragOverId(over ? item.id : null)
+                                      }
                                       name={item.name}
                                       description={item.description}
                                       priceLabel={formatMenuItemPrice(item)}
@@ -916,102 +1257,45 @@ export function QuickMenuPage() {
                           </ul>
                           </div>
 
-                          <div className="mt-4 flex flex-wrap gap-2 rounded-2xl border border-dashed border-line bg-paper/80 p-4">
-                            <input
-                              id={`add-item-${category.id}`}
-                              placeholder={copy.itemLabel}
-                              className="min-w-[8rem] flex-1 rounded-xl border border-line bg-white px-3 py-2 text-sm"
-                              value={draft.name}
-                              onChange={(e) =>
-                                setItemDrafts((prev) => ({
-                                  ...prev,
-                                  [category.id]: { ...draft, name: e.target.value },
-                                }))
-                              }
-                            />
-                            {categoryScoped ? (
-                              <MenuItemPriceInputs
-                                variants={variants}
-                                singlePrice={draft.price}
-                                variantPrices={draft.variantPrices}
-                                onSinglePriceChange={(value) =>
-                                  setItemDrafts((prev) => ({
-                                    ...prev,
-                                    [category.id]: { ...draft, price: value },
-                                  }))
-                                }
-                                onVariantPriceChange={(variantId, value) =>
-                                  setItemDrafts((prev) => ({
-                                    ...prev,
-                                    [category.id]: {
-                                      ...draft,
-                                      variantPrices: { ...draft.variantPrices, [variantId]: value },
-                                    },
-                                  }))
-                                }
-                              />
-                            ) : (
-                              <ItemPriceVariantsEditor
-                                options={draft.productOptions}
-                                singlePrice={draft.price}
-                                onOptionsChange={(productOptions) =>
-                                  setItemDrafts((prev) => ({
-                                    ...prev,
-                                    [category.id]: { ...draft, productOptions },
-                                  }))
-                                }
-                                onSinglePriceChange={(value) =>
-                                  setItemDrafts((prev) => ({
-                                    ...prev,
-                                    [category.id]: { ...draft, price: value },
-                                  }))
-                                }
-                              />
-                            )}
-                            {copy.showVegBadge ? (
-                              <label className="flex items-center gap-1 text-xs">
-                                <input
-                                  type="checkbox"
-                                  checked={draft.isNonVeg}
-                                  onChange={(e) =>
-                                    setItemDrafts((prev) => ({
-                                      ...prev,
-                                      [category.id]: { ...draft, isNonVeg: e.target.checked },
-                                    }))
-                                  }
-                                />
-                                Non-veg
-                              </label>
-                            ) : null}
-                            <button
-                              type="button"
-                              onClick={() => void addItem(category.id)}
-                              className="rounded-xl border border-line bg-white px-3 py-2 text-sm font-semibold"
-                            >
-                              {copy.addItem}
-                            </button>
-                          </div>
+                          <CatalogAddItemForm
+                            inputId={`add-item-${category.id}`}
+                            itemLabel={copy.itemLabel}
+                            addLabel={copy.addItem}
+                            showVegBadge={copy.showVegBadge}
+                            categoryScoped={categoryScoped ?? false}
+                            variants={variants}
+                            draft={draft}
+                            onDraftChange={(next) =>
+                              setItemDrafts((prev) => ({ ...prev, [category.id]: next }))
+                            }
+                            onAdd={() => void addItem(category.id)}
+                          />
                         </div>
                       );
-                    })()
-                  ) : null}
+                    })
+                  )}
                 </div>
               ) : null}
             </div>
 
-            <div className="lg:sticky lg:top-6 lg:self-start">
+            <div className="lg:sticky lg:top-6 lg:z-10 lg:max-h-[calc(100vh-1.5rem)] lg:self-start">
               <MenuGuestPreview
                 locationName={selected.name}
                 address={hub.address ?? null}
                 phone={hub.phone ?? null}
                 copy={copy}
                 categories={hub.categories}
+                combos={hub.combos ?? []}
                 imagePlaceholder={imagePlaceholder}
                 catalogBannerUrl={hub.catalogBannerUrl ?? null}
                 locked={!unlocked}
                 priceVariantScope={hub.priceVariantScope}
-                activeCategoryId={selectedCategoryId}
+                activeCategoryId={previewCategoryPill}
                 featuredTabLabel={featuredTabLabel}
+                comboTabLabel={comboTabLabel}
+                catalogGuestLayout={guestCatalogLayout}
+                slug={hub.slug}
+                menuCartEnabled={Boolean(hub.menuCartEnabled)}
               />
             </div>
           </div>

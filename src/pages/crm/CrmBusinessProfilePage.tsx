@@ -1,5 +1,6 @@
-import { Link } from 'react-router-dom';
+import { CrmPanel, CrmSubpage } from '../../components/crm/CrmSubpage';
 import { BUSINESS_TYPE_LABELS } from '../../lib/crm/terminology';
+import { crmPath } from '../../lib/crm/paths';
 import { useCrm } from '../../lib/crm/context';
 
 export function CrmBusinessProfilePage() {
@@ -7,25 +8,27 @@ export function CrmBusinessProfilePage() {
   const p = state.profile;
 
   return (
-    <div className="mx-auto max-w-lg space-y-6">
-      <Link to="/app/quickcrm/more" className="text-sm font-semibold text-brand">← More</Link>
-      <h1 className="font-display text-2xl font-bold">Business profile</h1>
+    <CrmSubpage backTo={crmPath('more')} backLabel="More" title="Business profile">
       {p ? (
-        <dl className="divide-y divide-line rounded-2xl border border-line bg-white">
-          {[
-            ['Business', p.businessName],
-            ['Type', BUSINESS_TYPE_LABELS[p.businessType]],
-            ['Owner', p.ownerName],
-            ['Mobile', p.mobile],
-            ['Focus', p.goals.join(', ')],
-          ].map(([k, v]) => (
-            <div key={k} className="flex justify-between gap-4 px-4 py-3 text-sm">
-              <dt className="text-muted">{k}</dt>
-              <dd className="font-semibold text-right">{v}</dd>
-            </div>
-          ))}
-        </dl>
-      ) : null}
-    </div>
+        <CrmPanel className="p-0">
+          <dl className="divide-y divide-line">
+            {[
+              ['Business', p.businessName],
+              ['Type', BUSINESS_TYPE_LABELS[p.businessType]],
+              ['Owner', p.ownerName],
+              ['Mobile', p.mobile],
+              ['Focus', p.goals.join(', ')],
+            ].map(([k, v]) => (
+              <div key={k} className="flex justify-between gap-4 px-5 py-3 text-sm sm:px-6">
+                <dt className="text-muted">{k}</dt>
+                <dd className="text-right font-semibold">{v}</dd>
+              </div>
+            ))}
+          </dl>
+        </CrmPanel>
+      ) : (
+        <p className="text-sm text-muted">No profile yet.</p>
+      )}
+    </CrmSubpage>
   );
 }

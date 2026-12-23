@@ -8,6 +8,8 @@ import { formatIndianPhone } from '../../lib/format-phone';
 import { formatShortDate } from '../../lib/crm/format';
 import { DEAL_STAGE_LABELS } from '../../lib/crm/terminology';
 import { telHref, whatsAppHref } from '../../lib/crm/whatsapp';
+import { useCrmCreateDrawer } from '../../components/crm/CrmCreateDrawer';
+import { crmPath } from '../../lib/crm/paths';
 import { useCrm } from '../../lib/crm/context';
 import type { DealStage } from '../../lib/crm/types';
 
@@ -17,6 +19,7 @@ const ROW =
   'gap-3 border-b border-line px-4 py-3 text-sm last:border-b-0 sm:grid sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem_6.5rem_6rem_auto] sm:items-center';
 
 export function CrmCustomersPage() {
+  const { openCustomer } = useCrmCreateDrawer();
   const { state, logCall } = useCrm();
   const [q, setQ] = useState('');
   const [stage, setStage] = useState<StageFilter>('all');
@@ -66,16 +69,22 @@ export function CrmCustomersPage() {
         value={q}
         onChange={(e) => setQ(e.target.value)}
       />
-      <Segmented aria-label="Customer stage" value={stage} onChange={setStage} options={stageOptions} />
+      <Segmented
+        className="flex w-full"
+        aria-label="Customer stage"
+        value={stage}
+        onChange={setStage}
+        options={stageOptions}
+      />
 
       {filtered.length === 0 ? (
         <EmptyState
           title="No customers in this view"
           description="Add your first customer or change the stage filter."
           action={
-            <Link to="/app/quickcrm/customers/new" className="btn-gradient w-full">
-              + Add Customer
-            </Link>
+            <button type="button" onClick={openCustomer} className="btn-gradient w-full">
+              Add customer
+            </button>
           }
         />
       ) : (
@@ -96,7 +105,7 @@ export function CrmCustomersPage() {
                   <div className="flex min-w-0 items-center gap-2">
                     <CrmAvatar name={customer.name} className="!h-8 !w-8 text-xs" />
                     <Link
-                      to={`/app/quickcrm/customers/${customer.id}`}
+                      to={crmPath(`customers/${customer.id}`)}
                       className="truncate font-semibold text-ink hover:text-brand"
                     >
                       {customer.name}
@@ -127,7 +136,7 @@ export function CrmCustomersPage() {
                       <MessageCircle className="h-[18px] w-[18px] stroke-[1.8] text-green-700" aria-hidden />
                     </a>
                     <Link
-                      to={`/app/quickcrm/customers/${customer.id}`}
+                      to={crmPath(`customers/${customer.id}`)}
                       aria-label={`Open ${customer.name}`}
                       className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] hover:bg-line-soft"
                     >

@@ -2,6 +2,7 @@ export type PublicUser = {
   id: string;
   email: string;
   name: string;
+  mobile: string | null;
   emailVerified: boolean;
   isActive: boolean;
   isSuperAdmin: boolean;

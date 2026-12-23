@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { AuthCard, Field, inputClass } from '../components/AuthCard';
 import { api, ApiError } from '../lib/api';
+import { normalizeIndianPhoneInput } from '../lib/format-phone';
 import { useAuth } from '../lib/auth';
 import type { PublicUser } from '../lib/types';
 
@@ -22,6 +23,7 @@ export function RegisterPage() {
         auth: false,
         body: {
           name: String(form.get('name') ?? ''),
+          mobile: String(form.get('mobile') ?? ''),
           email: String(form.get('email') ?? ''),
           password: String(form.get('password') ?? ''),
         },
@@ -54,6 +56,22 @@ export function RegisterPage() {
     >
       <Field label="Name">
         <input className={inputClass} name="name" autoComplete="name" required minLength={2} />
+      </Field>
+      <Field label="Mobile number">
+        <input
+          className={inputClass}
+          name="mobile"
+          type="tel"
+          inputMode="numeric"
+          autoComplete="tel"
+          placeholder="10-digit mobile"
+          required
+          minLength={10}
+          maxLength={14}
+          onChange={(e) => {
+            e.target.value = normalizeIndianPhoneInput(e.target.value);
+          }}
+        />
       </Field>
       <Field label="Email">
         <input className={inputClass} name="email" type="email" autoComplete="email" required />

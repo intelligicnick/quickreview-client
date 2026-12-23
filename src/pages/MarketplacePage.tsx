@@ -1,12 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Check } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
 import { PageHeader } from '../components/PageHeader';
 import { Segmented } from '../components/ui/Segmented';
 import { StatusPill } from '../components/ui/StatusPill';
+import { MarketplaceMyPlugins } from '../components/marketplace/MarketplaceMyPlugins';
+import { MarketplacePluginStore } from '../components/marketplace/MarketplacePluginStore';
 import { MarketplaceProductPhoto } from '../components/marketplace/MarketplaceProductPhoto';
 import { marketplaceDimensionBadge } from '../lib/marketplace-image';
 import { useLocationContext } from '../lib/location-context';
+
+type MarketplaceSection = 'hardware' | 'plugins' | 'my-plugins';
+
+function parseSection(raw: string | null): MarketplaceSection {
+  if (raw === 'plugins' || raw === 'my-plugins') return raw;
+  return 'hardware';
+}
 
 type Category = {
   id: string;
@@ -115,6 +125,8 @@ function ProductCard({
 
 export function MarketplacePage() {
   const { selected } = useLocationContext();
+  const [searchParams, setSearchParams] = useSearchParams();
+  const section = parseSection(searchParams.get('section'));
   const [hub, setHub] = useState<Hub | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -215,12 +227,25 @@ export function MarketplacePage() {
       <PageHeader
         breadcrumb="This location / Marketplace"
         title="Marketplace"
-        description={`Printed standees and NFC cards for ${selected ? selected.name : 'your location'}.`}
+        description={`Standees, plugins, and add-ons for ${selected ? selected.name : 'your location'}.`}
       />
 
-      {!selected ? (
-        <p className="mt-6 text-sm text-muted">Select a location to browse hardware and track orders.</p>
-      ) : null}
+      {selected ? (
+        <div className="mt-6">
+          <Segmented
+            aria-label="Marketplace sections"
+            value={section}
+            onChange={(id) => setSearchParams({ section: id }, { replace: true })}
+            options={[
+              { id: 'hardware', label: 'Standees & hardware' },
+              { id: 'plugins', label: 'Plugin store' },
+              { id: 'my-plugins', label: 'My plugins' },
+            ]}
+          />
+        </div>
+      ) : (
+        <p className="mt-6 text-sm text-muted">Select a location to browse the marketplace.</p>
+      )}
 
       {message ? (
         <p className="mt-4 flex items-start gap-2 rounded-xl bg-brand/10 px-3 py-2 text-sm text-brand-dark">
@@ -230,7 +255,12 @@ export function MarketplacePage() {
       ) : null}
       {error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
 
-      {selected && hub ? (
+      {selected && section === 'plugins' ? <MarketplacePluginStore /> : null}
+      {selected && section === 'my-plugins' ? (
+        <MarketplaceMyPlugins onBrowseStore={() => setSearchParams({ section: 'plugins' }, { replace: true })} />
+      ) : null}
+
+      {selected && section === 'hardware' && hub ? (
         <>
           {pendingOrder ? (
             <div className="flex flex-wrap items-center justify-between gap-3 rounded-[10px] border border-amber-line bg-amber-50 px-4 py-3 text-sm text-amber-800">

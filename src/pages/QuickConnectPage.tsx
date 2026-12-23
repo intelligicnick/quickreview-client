@@ -4,7 +4,7 @@ import { Check, Copy, Lock, Plus, Trash2 } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { IconButton } from '../components/ui/IconButton';
 import { EmptyState } from '../components/ui/EmptyState';
-import { Button } from '../components/ui/Button';
+import { FormSaveBar } from '../components/ui/FormSaveBar';
 import { CRM_BASE } from '../lib/crm/paths';
 import { ConnectCardShell } from '../components/connect/ConnectCardShell';
 import { ImageUrlDropZone } from '../components/connect/ImageUrlDropZone';
@@ -124,9 +124,9 @@ export function QuickConnectPage() {
     if (hub?.profile) setSavedSnapshot(JSON.stringify(hub.profile));
   }, [selected?.id, hub?.slug]);
 
-  async function saveProfile(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!selected || !draft) return;
+  async function saveProfile(event?: FormEvent<HTMLFormElement>) {
+    event?.preventDefault();
+    if (!selected || !draft || pristine) return;
     setSaving(true);
     setError(null);
     setMessage(null);
@@ -357,26 +357,18 @@ export function QuickConnectPage() {
                     />
                   </div>
                 </fieldset>
-                <div className="mt-6 flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4">
-                  <p className="text-xs text-muted">Changes apply to your public card immediately after save.</p>
-                  <div className="flex gap-2">
-                    <Button
-                      variant="secondary"
-                      size="sm"
-                      type="button"
-                      onClick={() => {
-                        if (!hub || !savedSnapshot) return;
-                        setHub({ ...hub, profile: JSON.parse(savedSnapshot) as Hub['profile'] });
-                      }}
-                      disabled={pristine}
-                    >
-                      Discard
-                    </Button>
-                    <Button size="sm" type="submit" disabled={saving || pristine}>
-                      {saving ? 'Saving…' : 'Save card'}
-                    </Button>
-                  </div>
-                </div>
+                <FormSaveBar
+                  className="mt-6"
+                  pristine={pristine}
+                  busy={saving}
+                  helper="Changes apply to your public card immediately after save."
+                  onDiscard={() => {
+                    if (!hub || !savedSnapshot) return;
+                    setHub({ ...hub, profile: JSON.parse(savedSnapshot) as Hub['profile'] });
+                  }}
+                  onSave={() => void saveProfile()}
+                  saveLabel="Save card"
+                />
               </form>
 
               <div className="rounded-2xl border border-line bg-white p-5">

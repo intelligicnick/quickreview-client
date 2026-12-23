@@ -29,6 +29,20 @@ type AdminLocation = {
 
 type PlanFilter = 'all' | 'paid' | 'trial' | 'none';
 
+type LocationStats = {
+  scanCount: number;
+  metricsRefreshedAt: string | null;
+  review: {
+    pageViews: number;
+    stars: number;
+    privateFeedback: number;
+    googleOpens: number;
+  };
+  revisitVisits: number;
+  quickScanContacts: number;
+  qrCodesAssigned: number;
+};
+
 export function AdminLocationsPage() {
   const [query, setQuery] = useState('');
   const [applied, setApplied] = useState('');
@@ -43,6 +57,8 @@ export function AdminLocationsPage() {
   const [busy, setBusy] = useState(false);
   const [slug, setSlug] = useState('');
   const [menuMode, setMenuMode] = useState<AdminLocation['menuMode']>('FOOD');
+  const [stats, setStats] = useState<LocationStats | null>(null);
+  const [statsLoading, setStatsLoading] = useState(false);
 
   async function load(q: string) {
     setLoading(true);
@@ -66,8 +82,29 @@ export function AdminLocationsPage() {
     if (selected) {
       setSlug(selected.slug ?? '');
       setMenuMode(selected.menuMode);
+    } else {
+      setStats(null);
     }
   }, [selected]);
+
+  useEffect(() => {
+    if (!selected) return;
+    let cancelled = false;
+    setStatsLoading(true);
+    void (async () => {
+      try {
+        const data = await api<LocationStats>(`/api/admin/locations/${selected.id}/stats`);
+        if (!cancelled) setStats(data);
+      } catch {
+        if (!cancelled) setStats(null);
+      } finally {
+        if (!cancelled) setStatsLoading(false);
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [selected?.id]);
 
   const filtered = useMemo(() => {
     return rows.filter((row) => {
@@ -81,8 +118,15 @@ export function AdminLocationsPage() {
     setApplied(query.trim());
   }
 
+  const metaPristine = useMemo(() => {
+    if (!selected) return true;
+    const draftSlug = slug.trim() || null;
+    const savedSlug = selected.slug?.trim() || null;
+    return draftSlug === savedSlug && menuMode === selected.menuMode;
+  }, [selected, slug, menuMode]);
+
   async function saveMeta() {
-    if (!selected) return;
+    if (!selected || metaPristine) return;
     setBusy(true);
     setError(null);
     try {
@@ -104,7 +148,15 @@ export function AdminLocationsPage() {
     if (!selected) return;
     setBusy(true);
     try {
-      await api(`/api/admin/locations/${selected.id}/refresh-metrics`, { method: 'POST' });
+      const data = await api<LocationStats>(`/api/admin/locations/${selected.id}/refresh-metrics`, {
+        method: 'POST',
+      });
+      setStats(data);
+      setSelected((row) =>
+        row
+          ? { ...row, scanCount: data.scanCount, metricsRefreshedAt: data.metricsRefreshedAt }
+          : null,
+      );
       await load(applied);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not refresh metrics');
@@ -246,6 +298,39 @@ export function AdminLocationsPage() {
               {selected.googlePlaceId ? `Place ${selected.googlePlaceId}` : 'No place ID'}
               {selected.reviewCode ? ` · /r/${selected.reviewCode}` : ''}
             </p>
+            <section className="rounded-[var(--admin-radius-ctl)] border border-[var(--admin-border)] p-3">
+              <p className="admin-label uppercase">Scan &amp; engagement</p>
+              {statsLoading && !stats ? (
+                <p className="admin-meta mt-2 text-xs">Loading stats…</p>
+              ) : stats ? (
+                <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
+                  <DrawerStat label="QR page views" value={stats.review.pageViews} />
+                  <DrawerStat label="Stored scan count" value={stats.scanCount} />
+                  <DrawerStat label="Star taps" value={stats.review.stars} />
+                  <DrawerStat label="Private feedback" value={stats.review.privateFeedback} />
+                  <DrawerStat label="Google opens" value={stats.review.googleOpens} />
+                  <DrawerStat label="Revisit check-ins" value={stats.revisitVisits} />
+                  <DrawerStat label="QuickScan contacts" value={stats.quickScanContacts} />
+                  <DrawerStat label="QR codes linked" value={stats.qrCodesAssigned} />
+                </dl>
+              ) : (
+                <p className="admin-meta mt-2 text-xs">Could not load stats</p>
+              )}
+              <p className="admin-meta mt-3 text-xs">
+                {selected.business.owner ? (
+                  <Link
+                    to={`/admin/merchants/${selected.business.owner.id}`}
+                    className="font-semibold text-[var(--admin-brand)]"
+                  >
+                    {selected.business.name}
+                  </Link>
+                ) : (
+                  selected.business.name
+                )}
+                {selected.business.category ? ` · ${selected.business.category}` : ''}
+                {selected.phone ? ` · ${selected.phone}` : ''}
+              </p>
+            </section>
             <button type="button" disabled={busy} onClick={() => void refreshMetrics()} className="admin-btn-secondary w-full text-sm">
               Refresh metrics
             </button>
@@ -277,9 +362,33 @@ export function AdminLocationsPage() {
                 <option value="SHOP">Shop catalogue</option>
               </select>
             </label>
-            <button type="button" disabled={busy} onClick={() => void saveMeta()} className="admin-btn-primary w-full">
-              Save changes
-            </button>
+            <div className="flex flex-col gap-2">
+              <p className="text-xs text-[var(--admin-muted)]">
+                {metaPristine ? 'All changes saved' : 'You have unsaved changes'}
+              </p>
+              <div className="flex gap-2">
+                <button
+                  type="button"
+                  disabled={busy || metaPristine}
+                  onClick={() => {
+                    if (!selected) return;
+                    setSlug(selected.slug ?? '');
+                    setMenuMode(selected.menuMode);
+                  }}
+                  className="admin-btn-secondary flex-1 text-sm"
+                >
+                  Discard
+                </button>
+                <button
+                  type="button"
+                  disabled={busy || metaPristine}
+                  onClick={() => void saveMeta()}
+                  className="admin-btn-primary flex-1"
+                >
+                  Save changes
+                </button>
+              </div>
+            </div>
             <details className="rounded-[var(--admin-radius-ctl)] border border-[var(--admin-border)] p-3">
               <summary className="cursor-pointer text-sm font-semibold">Transfer to another merchant</summary>
               <form onSubmit={(e) => void transfer(e)} className="mt-3 flex flex-col gap-2">
@@ -326,6 +435,15 @@ export function AdminLocationsPage() {
           Delete permanently
         </button>
       </Modal>
+    </div>
+  );
+}
+
+function DrawerStat({ label, value }: { label: string; value: number }) {
+  return (
+    <div>
+      <dt className="admin-label text-xs">{label}</dt>
+      <dd className="mt-0.5 text-lg font-extrabold tabular-nums">{value.toLocaleString()}</dd>
     </div>
   );
 }

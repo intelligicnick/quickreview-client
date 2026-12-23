@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { CrmSubpage } from '../../components/crm/CrmSubpage';
 import { crmPath } from '../../lib/crm/paths';
 import { formatInr, formatRelativeDay } from '../../lib/crm/format';
 import { searchCrm } from '../../lib/crm/search';
@@ -17,11 +18,7 @@ export function CrmSearchPage() {
   }, [searchParams]);
 
   return (
-    <div className="space-y-4">
-      <Link to={crmPath()} className="inline-flex min-h-10 items-center text-sm font-semibold text-brand">
-        ← Back
-      </Link>
-      <h1 className="font-display text-2xl font-bold">Search</h1>
+    <CrmSubpage backTo={crmPath()} backLabel="CRM" title="Search">
       <input
         autoFocus
         className="field w-full"
@@ -35,34 +32,45 @@ export function CrmSearchPage() {
             const fu = state.followUps.find((f) => f.customerId === hit.customer.id && !f.completedAt);
             return (
               <li key={`c-${hit.customer.id}-${i}`}>
-                <Link to={`/app/quickcrm/customers/${hit.customer.id}`} className="block rounded-xl border border-line bg-white p-4">
+                <Link
+                  to={crmPath(`customers/${hit.customer.id}`)}
+                  className="block rounded-2xl border border-line bg-white p-4 hover:bg-paper"
+                >
                   <p className="font-semibold">{hit.customer.name}</p>
                   <p className="text-sm text-muted">{hit.subtitle}</p>
-                  {fu ? <p className="mt-1 text-xs text-brand">Follow-up {formatRelativeDay(fu.dueAt)}</p> : null}
+                  {fu ? <p className="mt-1 text-xs text-muted">Follow-up {formatRelativeDay(fu.dueAt)}</p> : null}
                 </Link>
               </li>
             );
           }
-          if (hit.type === 'quotation') {
+          if (hit.type === 'sale') {
             return (
-              <li key={`q-${hit.quotationId}`}>
-                <Link to={`/app/quickcrm/customers/${hit.customer.id}`} className="block rounded-xl border border-line bg-white p-4">
+              <li key={`s-${hit.saleId}-${i}`}>
+                <Link
+                  to={crmPath(`customers/${hit.customer.id}`)}
+                  className="block rounded-2xl border border-line bg-white p-4 hover:bg-paper"
+                >
                   <p className="font-semibold">{hit.customer.name}</p>
-                  <p className="text-sm text-muted">{formatInr(hit.amount)} quotation</p>
+                  <p className="text-sm text-muted">
+                    {hit.title} · {formatInr(hit.amount)}
+                  </p>
                 </Link>
               </li>
             );
           }
           return (
-            <li key={`s-${hit.saleId}`}>
-              <Link to="/app/quickcrm/sales" className="block rounded-xl border border-line bg-white p-4">
+            <li key={`q-${hit.quotationId}-${i}`}>
+              <Link
+                to={crmPath('quotations')}
+                className="block rounded-2xl border border-line bg-white p-4 hover:bg-paper"
+              >
                 <p className="font-semibold">{hit.customer.name}</p>
-                <p className="text-sm text-muted">{hit.title} · {formatInr(hit.amount)}</p>
+                <p className="text-sm text-muted">Quotation · {formatInr(hit.amount)}</p>
               </Link>
             </li>
           );
         })}
       </ul>
-    </div>
+    </CrmSubpage>
   );
 }

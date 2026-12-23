@@ -19,6 +19,7 @@ import { useAuth } from '../lib/auth';
 import { initialsFromName } from '../lib/initials';
 import { useLocationContext } from '../lib/location-context';
 import { CRM_BASE } from '../lib/crm/paths';
+import { QuickCommerceCartSettings } from '../components/quickcommerce/QuickCommerceCartSettings';
 
 const PRODUCT_LINKS = [
   { to: '/app/quickreview', label: 'QuickReview', icon: Star, blurb: 'Reviews, inbox, QR' },
@@ -189,6 +190,15 @@ export function SettingsPage() {
           </Link>
         </div>
       </section>
+
+      {selected ? (
+        <section className="rounded-2xl border border-line bg-white p-6">
+          <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">QuickCommerce</h2>
+          <div className="mt-4">
+            <QuickCommerceCartSettings locationId={selected.id} compact />
+          </div>
+        </section>
+      ) : null}
 
       <section>
         <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted">Product settings</h2>

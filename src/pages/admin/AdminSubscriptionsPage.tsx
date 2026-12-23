@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { ActivatePlanForLocation } from '../../components/admin/ActivatePlanForLocation';
 import { LocationPicker } from '../../components/admin/LocationPicker';
 import { PageHeader } from '../../components/admin/PageHeader';
 import { Modal } from '../../components/admin/ui/Modal';
 import { api, ApiError } from '../../lib/api';
-import { productDisplayName } from '../../lib/admin-products';
 import {
   formatDateTime,
   formatINR,
@@ -56,7 +56,7 @@ export function AdminSubscriptionsPage() {
   const [manualOpen, setManualOpen] = useState(params.get('action') === 'manual');
   const [rejectOpen, setRejectOpen] = useState(false);
   const [rejectReason, setRejectReason] = useState('');
-  const [comp, setComp] = useState({ locationId: '', planId: '', reason: '', durationDays: '30' });
+  const [grantLocation, setGrantLocation] = useState({ id: '', name: '' });
   const [manual, setManual] = useState({ locationId: '', planId: '', provider: 'UPI' as 'UPI' | 'CASH' });
 
   async function load() {
@@ -142,31 +142,6 @@ export function AdminSubscriptionsPage() {
       await load();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not reject payment');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onComp(event: FormEvent) {
-    event.preventDefault();
-    if (!comp.locationId || !comp.planId || comp.reason.trim().length < 3) return;
-    setBusy(true);
-    setError(null);
-    try {
-      await api('/api/admin/subscriptions/comp', {
-        method: 'POST',
-        body: {
-          locationId: comp.locationId,
-          planId: comp.planId,
-          reason: comp.reason.trim(),
-          durationDays: Number(comp.durationDays) || undefined,
-        },
-      });
-      setComp({ locationId: '', planId: '', reason: '', durationDays: '30' });
-      setGrantOpen(false);
-      await load();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not grant comp');
     } finally {
       setBusy(false);
     }
@@ -364,30 +339,32 @@ export function AdminSubscriptionsPage() {
         </section>
       </div>
 
-      <Modal open={grantOpen} title="Grant free access" onClose={() => setGrantOpen(false)}>
-        <form onSubmit={onComp} className="space-y-3">
-          <LocationPicker value={comp.locationId} onChange={(id) => setComp((v) => ({ ...v, locationId: id }))} />
-          <select
-            value={comp.planId}
-            onChange={(e) => setComp((v) => ({ ...v, planId: e.target.value }))}
-            className="admin-ctl admin-ctl-form w-full px-3 text-sm"
-          >
-            <option value="">Choose plan</option>
-            {plans.filter((p) => p.isActive).map((plan) => (
-              <option key={plan.id} value={plan.id}>
-                {productDisplayName(plan.product)} — {plan.name}
-              </option>
-            ))}
-          </select>
-          <textarea
-            value={comp.reason}
-            onChange={(e) => setComp((v) => ({ ...v, reason: e.target.value }))}
-            rows={2}
-            className="w-full rounded-[var(--admin-radius-ctl)] border border-[var(--admin-border)] px-3 py-2 text-sm"
-            placeholder="Reason (required)"
+      <Modal
+        open={grantOpen}
+        title="Grant free access"
+        onClose={() => {
+          setGrantOpen(false);
+          setGrantLocation({ id: '', name: '' });
+        }}
+      >
+        <LocationPicker
+          value={grantLocation.id}
+          onChange={(id, row) => setGrantLocation({ id, name: row?.name ?? '' })}
+        />
+        {grantLocation.id ? (
+          <ActivatePlanForLocation
+            locationId={grantLocation.id}
+            locationName={grantLocation.name || 'location'}
+            compact
+            onActivated={() => {
+              setGrantOpen(false);
+              setGrantLocation({ id: '', name: '' });
+              void load();
+            }}
           />
-          <button type="submit" disabled={busy} className="admin-btn-primary">Grant access</button>
-        </form>
+        ) : (
+          <p className="admin-meta mt-3 text-sm">Pick a location, then select one or more plans.</p>
+        )}
       </Modal>
 
       <Modal open={manualOpen} title="Record UPI / cash" onClose={() => setManualOpen(false)}>

@@ -1,29 +1,39 @@
 import { useMemo, useState } from 'react';
-import { BookOpen, Star } from 'lucide-react';
+import { Star } from 'lucide-react';
+import type { MenuCombo } from '../../lib/menu-combos';
+import { MenuGuestCombosList } from './MenuGuestCombosList';
+import { MenuAddToCart } from './MenuAddToCart';
+import { MenuCatalogSearch } from './MenuCatalogSearch';
+import { MenuGuestCartBar, bumpMenuCartRevision } from './MenuGuestCartBar';
 import {
   filterMenuCatalog,
-  formatMenuItemPrice,
-  formatMenuItemPriceDetail,
+  partitionGuestCatalogCategories,
   itemPriceVariants,
   type PriceVariant,
-  type PricedMenuItem,
 } from '../../lib/menu-pricing';
-import { MenuItemImageCarousel, type MenuImagePlaceholder } from './MenuItemImageCarousel';
+import {
+  featuredTileCardClass,
+  featuredTileScrollerClass,
+  type CatalogGuestLayout,
+} from '../../lib/catalog-guest-layout';
+import {
+  guestPromoAllBrowse,
+  showGuestCombosBlock,
+  showGuestFeaturedBlock,
+} from '../../lib/catalog-guest-promo';
 import { MenuCatalogBanner } from './MenuCatalogBanner';
 import { MenuCatalogBrowseToolbar } from './MenuCatalogBrowseToolbar';
+import {
+  MenuCatalogCategoryPills,
+  type MenuCatalogPillId,
+} from './MenuCatalogCategoryPills';
+import { MenuCatalogItem, type MenuCatalogItemModel } from './MenuCatalogItem';
+import { MenuGuestUnavailableSection } from './MenuGuestUnavailableSection';
 import { BrandMark } from '../BrandMark';
 import { GuestPreviewHeading, MobileScreenFrame } from '../MobileScreenFrame';
+import type { MenuImagePlaceholder } from './MenuItemImageCarousel';
 
-type MenuItem = PricedMenuItem & {
-  id: string;
-  name: string;
-  description: string | null;
-  imageUrl?: string | null;
-  imageUrls?: string[];
-  isNonVeg: boolean;
-  isAvailable?: boolean;
-  isFeatured?: boolean;
-};
+type MenuItem = MenuCatalogItemModel;
 
 type MenuCategory = {
   id: string;
@@ -36,6 +46,9 @@ type MenuCopy = {
   pageTitle: string;
   showVegBadge: boolean;
   guestBrowse?: boolean;
+  tabs?: Array<{ id: string; label: string }>;
+  unavailableItem?: string;
+  comboTabLabel?: string;
 };
 
 type Props = {
@@ -47,66 +60,15 @@ type Props = {
   imagePlaceholder?: MenuImagePlaceholder;
   locked?: boolean;
   priceVariantScope?: 'category' | 'product';
-  activeCategoryId?: string | null;
+  activeCategoryId?: string | 'all' | 'featured' | 'combos' | null;
   featuredTabLabel?: string;
+  comboTabLabel?: string;
+  combos?: MenuCombo[];
   catalogBannerUrl?: string | null;
+  catalogGuestLayout?: CatalogGuestLayout;
+  slug?: string;
+  menuCartEnabled?: boolean;
 };
-
-function FeaturedPreviewCard({
-  item,
-  category,
-  copy,
-  imagePlaceholder,
-  categoryScoped,
-}: {
-  item: MenuItem;
-  category: MenuCategory;
-  copy: MenuCopy;
-  imagePlaceholder: MenuImagePlaceholder;
-  categoryScoped: boolean;
-}) {
-  const variants = itemPriceVariants(item, category.priceVariants ?? [], categoryScoped);
-  const price = formatMenuItemPrice(item);
-  return (
-    <div className="rounded-2xl bg-brand/8 p-3">
-      <div className="flex gap-2.5">
-        <MenuItemImageCarousel
-          imageUrls={item.imageUrls}
-          imageUrl={item.imageUrl}
-          alt={item.name}
-          placeholder={imagePlaceholder}
-          size="sm"
-        />
-        <div className="min-w-0 flex-1">
-          <div className="flex items-start justify-between gap-2">
-            <p className="min-w-0 text-[13px] font-semibold leading-snug">
-              {copy.showVegBadge ? (
-                <span
-                  className={`mr-1.5 inline-block h-2 w-2 rounded-full ${
-                    item.isNonVeg ? 'bg-red-500' : 'bg-emerald-500'
-                  }`}
-                  aria-hidden
-                />
-              ) : null}
-              {item.name}
-            </p>
-            {price !== '—' ? (
-              <p className="shrink-0 text-[13px] font-bold tabular-nums">{price}</p>
-            ) : null}
-          </div>
-          {item.description ? (
-            <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted">{item.description}</p>
-          ) : null}
-          {variants.length > 1 && item.variantPrices?.length ? (
-            <p className="mt-0.5 text-[10px] text-muted">
-              {formatMenuItemPriceDetail(item, variants)}
-            </p>
-          ) : null}
-        </div>
-      </div>
-    </div>
-  );
-}
 
 export function MenuGuestPreview({
   locationName,
@@ -119,29 +81,58 @@ export function MenuGuestPreview({
   priceVariantScope = 'product',
   activeCategoryId = null,
   featuredTabLabel = "Today's Special",
+  comboTabLabel = 'Combos',
+  combos = [],
   catalogBannerUrl = null,
+  catalogGuestLayout = 'list',
+  slug = '',
+  menuCartEnabled = false,
 }: Props) {
   const categoryScoped = priceVariantScope === 'category';
   const [search, setSearch] = useState('');
   const [categoryId, setCategoryId] = useState<string | 'all'>('all');
-  const [previewCategoryId, setPreviewCategoryId] = useState<string | null>(null);
+  const [previewCategoryId, setPreviewCategoryId] = useState<MenuCatalogPillId | null>(null);
+  const [cartRevision, setCartRevision] = useState(0);
+  const searchActive = Boolean(search.trim());
+  const itemListClass =
+    catalogGuestLayout === 'tile' ? 'mt-2 grid grid-cols-2 gap-2' : 'mt-2 space-y-2';
 
-  const pillCategoryId = activeCategoryId ?? previewCategoryId ?? categories[0]?.id ?? null;
+  const { available: guestCategories, unavailable: unavailableCategories } = useMemo(
+    () => partitionGuestCatalogCategories(categories),
+    [categories],
+  );
+  const unavailableSectionLabel =
+    copy.tabs?.find((t) => t.id === 'unavailable')?.label ?? 'Not available';
+  const unavailableItemLabel = copy.unavailableItem ?? 'Not available';
+
+  const menuCombos = useMemo(
+    () => combos.filter((combo) => combo.isAvailable),
+    [combos],
+  );
+
+  const pillCategoryId: MenuCatalogPillId =
+    activeCategoryId === 'all' || activeCategoryId === 'featured' || activeCategoryId === 'combos'
+      ? activeCategoryId
+      : (activeCategoryId ?? previewCategoryId ?? 'all');
 
   const visibleCategories = useMemo(() => {
-    if (!copy.guestBrowse) {
-      if (pillCategoryId) {
-        const row = categories.find((c) => c.id === pillCategoryId);
-        return row ? [row] : categories;
-      }
-      return categories;
+    if (searchActive) {
+      return filterMenuCatalog(guestCategories, search, 'all');
     }
-    return filterMenuCatalog(categories, search, categoryId);
-  }, [categories, copy.guestBrowse, search, categoryId, pillCategoryId]);
+    if (!copy.guestBrowse) {
+      if (pillCategoryId === 'featured') return [];
+      if (pillCategoryId !== 'all') {
+        const row = guestCategories.find((c) => c.id === pillCategoryId);
+        return row ? [row] : [];
+      }
+      return guestCategories;
+    }
+    return filterMenuCatalog(guestCategories, search, categoryId);
+  }, [guestCategories, copy.guestBrowse, search, categoryId, pillCategoryId, searchActive, menuCombos.length]);
 
   const featuredItems = useMemo(() => {
     const rows: { item: MenuItem; category: MenuCategory }[] = [];
-    for (const category of categories) {
+    for (const category of guestCategories) {
       for (const item of category.items) {
         if (item.isFeatured && item.isAvailable !== false) {
           rows.push({ item, category });
@@ -149,13 +140,49 @@ export function MenuGuestPreview({
       }
     }
     return rows;
-  }, [categories]);
+  }, [guestCategories]);
+
+  const promoAllBrowse = guestPromoAllBrowse({
+    searchActive,
+    pill: pillCategoryId,
+    guestBrowse: Boolean(copy.guestBrowse),
+    categoryId,
+  });
+  const showCombosBlock = showGuestCombosBlock(
+    menuCombos.length,
+    pillCategoryId,
+    searchActive,
+  );
+  const showFeaturedBlock = showGuestFeaturedBlock(
+    featuredItems.length,
+    pillCategoryId,
+    searchActive,
+    promoAllBrowse,
+  );
+
+  function cartSlotFor(item: MenuItem, category: MenuCategory) {
+    if (!menuCartEnabled || !slug) return null;
+    const variants = itemPriceVariants(item, category.priceVariants ?? [], categoryScoped);
+    return (
+      <MenuAddToCart
+        compact
+        layout={catalogGuestLayout === 'tile' ? 'tile' : 'stack'}
+        slug={slug}
+        itemId={item.id}
+        name={item.name}
+        item={item}
+        variants={variants}
+        revision={cartRevision}
+        onAdded={() => bumpMenuCartRevision(setCartRevision)}
+      />
+    );
+  }
 
   return (
     <div className="space-y-3">
       <GuestPreviewHeading>Live guest preview</GuestPreviewHeading>
-      <MobileScreenFrame screenClassName="min-h-[36rem]">
-        <div className="relative flex min-h-0 flex-1 flex-col bg-paper">
+      <MobileScreenFrame>
+        <div className="relative flex min-h-0 flex-1 flex-col overflow-hidden bg-paper">
           {locked ? (
             <div
               className="absolute inset-0 z-10 flex items-center justify-center bg-paper/90 px-4 text-center backdrop-blur-[1px]"
@@ -165,66 +192,98 @@ export function MenuGuestPreview({
             </div>
           ) : null}
 
-          <MenuCatalogBanner
-            pageTitle={copy.pageTitle}
-            locationName={locationName}
-            address={address}
-            phone={phone ?? null}
-            bannerImageUrl={catalogBannerUrl}
-          />
+          <div className="shrink-0">
+            <MenuCatalogBanner
+              pageTitle={copy.pageTitle}
+              locationName={locationName}
+              address={address}
+              phone={phone ?? null}
+              bannerImageUrl={catalogBannerUrl}
+            />
+          </div>
 
-          <div className="min-h-0 flex-1 overflow-y-auto px-3 pb-16 pt-3">
-            {categories.length > 0 ? (
-              <div className="mt-3 flex gap-2 overflow-x-auto pb-1">
-                <button
-                  type="button"
-                  className="shrink-0 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink"
-                >
-                  {featuredTabLabel}
-                </button>
-                {categories.map((category) => {
-                  const active = category.id === pillCategoryId;
-                  return (
-                    <button
-                      key={category.id}
-                      type="button"
-                      onClick={() => setPreviewCategoryId(category.id)}
-                      className={`shrink-0 rounded-full px-3 py-1.5 text-xs font-semibold ${
-                        active ? 'bg-ink text-white' : 'border border-line bg-white text-ink'
-                      }`}
-                    >
-                      {category.name}
-                    </button>
-                  );
-                })}
-              </div>
-            ) : null}
+          {!copy.guestBrowse ? (
+            <div className="shrink-0 border-b border-line/80 bg-paper px-3 py-2">
+              <MenuCatalogSearch
+                compact
+                value={search}
+                onChange={setSearch}
+                placeholder={`Search ${copy.pageTitle.toLowerCase()}…`}
+              />
+            </div>
+          ) : null}
 
+          {!copy.guestBrowse && guestCategories.length > 0 && !searchActive ? (
+            <div className="sticky top-0 z-10 shrink-0 border-b border-line/80 bg-paper/95 px-3 py-2 backdrop-blur-sm">
+              <MenuCatalogCategoryPills
+                categories={guestCategories}
+                active={pillCategoryId}
+                featuredTabLabel={featuredTabLabel}
+                showFeaturedPill={featuredItems.length > 0}
+                comboTabLabel={comboTabLabel}
+                showComboPill={menuCombos.length > 0}
+                onChange={setPreviewCategoryId}
+              />
+            </div>
+          ) : null}
+
+          <div
+            className={`min-h-0 flex-1 overflow-y-auto overscroll-contain px-3 pt-3 ${
+              menuCartEnabled ? 'pb-16' : 'pb-3'
+            }`}
+          >
             {copy.guestBrowse ? (
               <MenuCatalogBrowseToolbar
                 search={search}
                 categoryId={categoryId}
-                categories={categories}
+                categories={guestCategories}
                 onSearchChange={setSearch}
                 onCategoryChange={setCategoryId}
               />
             ) : null}
 
-            {featuredItems.length > 0 ? (
+            {showCombosBlock ? (
+              <MenuGuestCombosList
+                variant="preview"
+                combos={menuCombos}
+                title={comboTabLabel}
+                slug={slug}
+                cartEnabled={menuCartEnabled}
+                layout={catalogGuestLayout}
+                revision={cartRevision}
+                imagePlaceholder={imagePlaceholder}
+                onCartBump={() => bumpMenuCartRevision(setCartRevision)}
+              />
+            ) : null}
+
+            {showFeaturedBlock ? (
               <section className="mt-4">
                 <h3 className="flex items-center gap-1.5 text-sm font-bold text-brand">
                   <Star className="h-4 w-4 fill-brand/20" aria-hidden />
                   {featuredTabLabel}
                 </h3>
-                <ul className="mt-2 space-y-2">
+                <ul
+                  className={
+                    catalogGuestLayout === 'tile' ? featuredTileScrollerClass : itemListClass
+                  }
+                >
                   {featuredItems.map(({ item, category }) => (
-                    <li key={item.id}>
-                      <FeaturedPreviewCard
+                    <li
+                      key={item.id}
+                      className={catalogGuestLayout === 'tile' ? featuredTileCardClass : undefined}
+                    >
+                      <MenuCatalogItem
+                        layout={catalogGuestLayout}
                         item={item}
                         category={category}
-                        copy={copy}
+                        showVegBadge={copy.showVegBadge}
                         imagePlaceholder={imagePlaceholder}
                         categoryScoped={categoryScoped}
+                        compact
+                        featured
+                        cartEnabled={menuCartEnabled}
+                        cartSlot={cartSlotFor(item, category)}
+                        detailPlacement="panel"
                       />
                     </li>
                   ))}
@@ -233,7 +292,7 @@ export function MenuGuestPreview({
             ) : null}
 
             <div className="mt-4 space-y-5">
-              {visibleCategories.length === 0 ? (
+              {visibleCategories.length === 0 && !showCombosBlock && !showFeaturedBlock ? (
                 <p className="text-center text-xs text-muted">
                   {copy.guestBrowse && (search.trim() || categoryId !== 'all')
                     ? 'No products match your search.'
@@ -243,76 +302,64 @@ export function MenuGuestPreview({
                 visibleCategories.map((category) => (
                   <section key={category.id}>
                     <h3 className="text-sm font-bold text-ink">{category.name}</h3>
-                    <ul className="mt-2 space-y-2.5">
-                      {category.items
-                        .filter((item) => item.isAvailable !== false)
-                        .map((item) => {
-                          const variants = itemPriceVariants(
-                            item,
-                            category.priceVariants ?? [],
-                            categoryScoped,
-                          );
-                          const price = formatMenuItemPrice(item);
-                          const detail =
-                            variants.length > 1 && item.variantPrices?.length
-                              ? formatMenuItemPriceDetail(item, variants)
-                              : null;
-                          return (
-                            <li
-                              key={item.id}
-                              className="flex gap-2 rounded-xl border border-line/80 bg-white p-2 text-left shadow-sm"
-                            >
-                              <MenuItemImageCarousel
-                                imageUrls={item.imageUrls}
-                                imageUrl={item.imageUrl}
-                                alt={item.name}
-                                placeholder={imagePlaceholder}
-                                size="sm"
-                              />
-                              <div className="min-w-0 flex-1">
-                                <div className="flex items-start justify-between gap-2">
-                                  <p className="min-w-0 text-[13px] font-semibold leading-snug">
-                                    {copy.showVegBadge ? (
-                                      <span
-                                        className={`mr-1.5 inline-block h-2 w-2 rounded-full ${
-                                          item.isNonVeg ? 'bg-red-500' : 'bg-emerald-500'
-                                        }`}
-                                        aria-hidden
-                                      />
-                                    ) : null}
-                                    {item.name}
-                                  </p>
-                                  {price !== '—' ? (
-                                    <p className="shrink-0 text-right text-[13px] font-bold tabular-nums whitespace-nowrap">
-                                      {price}
-                                    </p>
-                                  ) : null}
-                                </div>
-                                {item.description ? (
-                                  <p className="mt-0.5 line-clamp-2 text-[11px] leading-snug text-muted">
-                                    {item.description}
-                                  </p>
-                                ) : null}
-                                {detail && detail !== price ? (
-                                  <p className="mt-0.5 text-[10px] leading-snug text-muted">{detail}</p>
-                                ) : null}
-                              </div>
-                            </li>
-                          );
-                        })}
+                    <ul className={itemListClass}>
+                      {category.items.map((item) => (
+                          <li key={item.id}>
+                            <MenuCatalogItem
+                              layout={catalogGuestLayout}
+                              item={item}
+                              category={category}
+                              showVegBadge={copy.showVegBadge}
+                              imagePlaceholder={imagePlaceholder}
+                              categoryScoped={categoryScoped}
+                              compact
+                              cartEnabled={menuCartEnabled}
+                              cartSlot={cartSlotFor(item, category)}
+                              detailPlacement="panel"
+                            />
+                          </li>
+                        ))}
                     </ul>
                   </section>
                 ))
               )}
             </div>
+
+            {!searchActive &&
+            unavailableCategories.reduce((n, c) => n + c.items.length, 0) > 0 ? (
+              <MenuGuestUnavailableSection
+                title={unavailableSectionLabel}
+                categories={unavailableCategories}
+                layout={catalogGuestLayout}
+                listClass={itemListClass}
+                showCategoryHeadings
+                renderItem={(category, item) => (
+                  <MenuCatalogItem
+                    layout={catalogGuestLayout}
+                    item={item as MenuItem}
+                    category={category as MenuCategory}
+                    showVegBadge={copy.showVegBadge}
+                    imagePlaceholder={imagePlaceholder}
+                    categoryScoped={categoryScoped}
+                    compact
+                    unavailable
+                    unavailableLabel={unavailableItemLabel}
+                    detailPlacement="panel"
+                  />
+                )}
+              />
+            ) : null}
           </div>
 
-          <div className="pointer-events-none absolute bottom-10 right-3">
-            <span className="inline-flex items-center gap-1.5 rounded-full bg-ink px-3 py-2 text-xs font-semibold text-white shadow-lg">
-              <BookOpen className="h-3.5 w-3.5" aria-hidden />
-              {copy.pageTitle}
-            </span>
-          </div>
+          {menuCartEnabled && slug ? (
+            <MenuGuestCartBar
+              placement="panel"
+              slug={slug}
+              locationName={locationName}
+              phone={phone ?? null}
+              revision={cartRevision}
+            />
+          ) : null}
 
           <footer className="shrink-0 border-t border-line/80 bg-white px-3 py-2 text-center">
             <p className="text-[9px] font-semibold uppercase tracking-wider text-muted">

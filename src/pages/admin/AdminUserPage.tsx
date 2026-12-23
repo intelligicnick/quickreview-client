@@ -4,6 +4,7 @@ import { ActivatePlanForLocation } from '../../components/admin/ActivatePlanForL
 import { PageHeader } from '../../components/admin/PageHeader';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
+import { stashImpersonateResume } from '../../lib/impersonation-pending';
 import { productDisplayName } from '../../lib/admin-products';
 import { formatDate, formatDateTime, formatINR } from '../../lib/admin-ui';
 import type { PublicUser } from '../../lib/types';
@@ -67,7 +68,7 @@ type Tab = 'overview' | 'locations' | 'billing' | 'orders' | 'history';
 
 export function AdminUserPage() {
   const { userId } = useParams();
-  const { user: me, rememberImpersonation, forgetImpersonation, setSession } = useAuth();
+  const { user: me } = useAuth();
   const [account, setAccount] = useState<Account | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
@@ -143,23 +144,14 @@ export function AdminUserPage() {
         `/api/admin/users/${userId}/login-as`,
         { method: 'POST' },
       );
-      rememberImpersonation({
+      stashImpersonateResume(minted.ticket, {
         resumeToken: minted.resumeToken,
         actorName: me.name,
         actorEmail: me.email,
       });
-      try {
-        const session = await api<{ user: PublicUser; accessToken: string }>('/api/auth/login-as', {
-          method: 'POST',
-          auth: false,
-          body: { token: minted.ticket },
-        });
-        setSession(session.user, session.accessToken);
-        window.open('/app', '_blank', 'noopener,noreferrer');
-      } catch (err) {
-        forgetImpersonation();
-        throw err;
-      }
+      const url = `/impersonate?ticket=${encodeURIComponent(minted.ticket)}`;
+      window.open(url, '_blank', 'noopener,noreferrer');
+      setBusy(null);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not open their panel');
       setBusy(null);

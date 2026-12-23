@@ -200,6 +200,12 @@ export function DashboardPage() {
         </div>
       ) : null}
 
+      {selected && !snapshot ? (
+        <p className="mt-6 text-sm text-muted" role="status">
+          Loading location insights…
+        </p>
+      ) : null}
+
       {!user?.emailVerified ? (
         <div className="mt-6 flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
           <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />

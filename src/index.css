@@ -98,6 +98,31 @@ body {
   outline-offset: var(--focus-offset);
 }
 
+.skip-to-main {
+  position: fixed;
+  left: 1rem;
+  top: 1rem;
+  z-index: 10000;
+  transform: translateY(-200%);
+  border-radius: var(--radius);
+  background: var(--surface);
+  padding: 0.5rem 0.75rem;
+  font-size: 0.875rem;
+  font-weight: 600;
+  color: var(--ink);
+  box-shadow: 0 4px 16px rgba(15, 23, 42, 0.12);
+  transition: transform 0.15s ease;
+}
+
+.skip-to-main:focus-visible {
+  transform: translateY(0);
+}
+
+.btn-gradient:focus-visible {
+  outline: 2px solid white;
+  outline-offset: 2px;
+}
+
 button,
 a,
 input,
@@ -200,6 +225,13 @@ textarea.field {
 }
 
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
   .landing-float-tile {
     transform: none !important;
   }

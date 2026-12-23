@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -12,6 +13,13 @@ import { useLocationContext } from '../location-context';
 import { api } from '../api';
 import type { CommerceCategory } from './commerce-sync';
 import { seedDemoIfEmpty } from './demo-seed';
+import {
+  createDebouncedSave,
+  fetchCrmState,
+  importCrmOnce,
+  isServerBackedWorkspace,
+  loadLocalFallback,
+} from './server-sync';
 import * as store from './store';
 import type {
   CatalogItem,
@@ -20,6 +28,7 @@ import type {
   Customer,
   DealStage,
   FollowUp,
+  Quotation,
   QuotationLine,
 } from './types';
 
@@ -27,6 +36,7 @@ type CrmContextValue = {
   workspaceId: string;
   state: CrmState;
   ready: boolean;
+  serverBacked: boolean;
   setProfile: (profile: CrmProfile) => void;
   addCustomer: (input: Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'status'> & { status?: DealStage }) => Customer;
   updateCustomer: (id: string, patch: Partial<Customer>) => void;
@@ -36,7 +46,11 @@ type CrmContextValue = {
   addNote: (customerId: string, text: string) => void;
   logCall: (customerId: string) => void;
   addCatalogItem: (item: Omit<CatalogItem, 'id'>) => CatalogItem;
-  createQuotation: (input: { customerId: string; lines: QuotationLine[]; discount: number }) => void;
+  createQuotation: (input: { customerId: string; lines: QuotationLine[]; discount: number }) => Quotation;
+  updateDocument: (
+    documentId: string,
+    input: { customerId: string; lines: QuotationLine[]; discount: number },
+  ) => Quotation | null;
   createSale: (input: {
     customerId: string;
     title: string;
@@ -64,25 +78,78 @@ function workspaceFromLocation(businessId: string | undefined, userId: string | 
 export function CrmProvider({ children }: { children: ReactNode }) {
   const { user } = useAuth();
   const { selected } = useLocationContext();
-  const workspaceId = workspaceFromLocation(selected?.businessId, user?.id);
+  const businessId = selected?.businessId;
+  const workspaceId = workspaceFromLocation(businessId, user?.id);
+  const serverBacked = isServerBackedWorkspace(workspaceId, businessId);
   const [state, setState] = useState<CrmState>(() => store.emptyState());
   const [ready, setReady] = useState(false);
   const [commerceSyncing, setCommerceSyncing] = useState(false);
+  const debouncedSave = useRef<ReturnType<typeof createDebouncedSave> | null>(null);
 
   useEffect(() => {
-    const loaded = store.loadState(workspaceId);
-    setState(loaded);
-    setReady(true);
-  }, [workspaceId]);
+    if (serverBacked && businessId) {
+      debouncedSave.current = createDebouncedSave(businessId);
+    } else {
+      debouncedSave.current = null;
+    }
+  }, [serverBacked, businessId]);
+
+  useEffect(() => {
+    let cancelled = false;
+    setReady(false);
+
+    async function load() {
+      if (serverBacked && businessId) {
+        try {
+          const remote = await fetchCrmState(businessId);
+          const local = loadLocalFallback(businessId);
+          const hasLocal =
+            local.profile !== null ||
+            local.customers.length > 0 ||
+            local.followUps.length > 0 ||
+            local.catalog.length > 0;
+          const remoteEmpty =
+            remote.profile === null &&
+            remote.customers.length === 0 &&
+            remote.followUps.length === 0 &&
+            remote.catalog.length === 0;
+          if (hasLocal && remoteEmpty) {
+            const imported = await importCrmOnce(businessId, local);
+            if (!cancelled) setState(imported ?? remote);
+          } else if (!cancelled) {
+            setState(remote);
+          }
+        } catch {
+          if (!cancelled) setState(loadLocalFallback(workspaceId));
+        }
+      } else {
+        setState(loadLocalFallback(workspaceId));
+      }
+      if (!cancelled) setReady(true);
+    }
+
+    void load();
+    return () => {
+      cancelled = true;
+    };
+  }, [workspaceId, serverBacked, businessId]);
 
   const persist = useCallback(() => {
-    store.saveState(workspaceId, state);
-  }, [workspaceId, state]);
+    if (serverBacked && businessId && debouncedSave.current) {
+      void debouncedSave.current.flush();
+    } else {
+      store.saveState(workspaceId, state);
+    }
+  }, [workspaceId, state, serverBacked, businessId]);
 
   useEffect(() => {
     if (!ready) return;
-    store.saveState(workspaceId, state);
-  }, [state, workspaceId, ready]);
+    if (serverBacked && debouncedSave.current) {
+      debouncedSave.current.schedule(state);
+    } else {
+      store.saveState(workspaceId, state);
+    }
+  }, [state, workspaceId, ready, serverBacked]);
 
   const mutate = useCallback(<T,>(fn: (draft: CrmState) => T): T => {
     let result!: T;
@@ -120,12 +187,12 @@ export function CrmProvider({ children }: { children: ReactNode }) {
     if (!ready || !selected?.id || !state.profile?.onboardedAt) return;
     if (state.commerceSync?.locationId === selected.id && state.commerceSync.itemCount > 0) return;
     void syncCommerce();
-    // ponytail: auto-sync once per location when CRM opens; manual sync updates prices
   }, [ready, selected?.id, state.profile?.onboardedAt, state.commerceSync?.locationId, state.commerceSync?.itemCount, syncCommerce]);
 
   const value = useMemo<CrmContextValue>(
     () => ({
       workspaceId,
+      serverBacked,
       state,
       ready,
       persist,
@@ -143,6 +210,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       logCall: (customerId) => mutate((s) => store.logCall(s, customerId)),
       addCatalogItem: (item) => mutate((s) => store.addCatalogItem(s, item)),
       createQuotation: (input) => mutate((s) => store.createQuotation(s, input)),
+      updateDocument: (documentId, input) => mutate((s) => store.updateDocument(s, documentId, input)),
       createSale: (input) => mutate((s) => store.createSale(s, input)),
       setDealStage: (saleId, stage) => mutate((s) => store.setDealStage(s, saleId, stage)),
       recordPayment: (input) => mutate((s) => store.recordPayment(s, input)),
@@ -153,7 +221,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       commerceSyncing,
       customerById: (id) => state.customers.find((c) => c.id === id),
     }),
-    [workspaceId, state, ready, mutate, persist, syncCommerce, commerceSyncing],
+    [workspaceId, serverBacked, state, ready, mutate, persist, syncCommerce, commerceSyncing],
   );
 
   return <CrmContext.Provider value={value}>{children}</CrmContext.Provider>;

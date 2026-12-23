@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { api, ApiError } from '../../lib/api';
 import { productDisplayName } from '../../lib/admin-products';
+import { isTrialPlanCode } from '../../lib/plan-codes';
 import { formatINR } from '../../lib/admin-ui';
 
 type Plan = {
@@ -20,9 +21,16 @@ type Props = {
   compact?: boolean;
 };
 
+function toggleInSet(ids: Set<string>, id: string, on: boolean): Set<string> {
+  const next = new Set(ids);
+  if (on) next.add(id);
+  else next.delete(id);
+  return next;
+}
+
 export function ActivatePlanForLocation({ locationId, locationName, onActivated, compact }: Props) {
   const [plans, setPlans] = useState<Plan[]>([]);
-  const [planId, setPlanId] = useState('');
+  const [selectedIds, setSelectedIds] = useState<Set<string>>(() => new Set());
   const [reason, setReason] = useState('');
   const [durationDays, setDurationDays] = useState('');
   const [busy, setBusy] = useState(false);
@@ -35,49 +43,84 @@ export function ActivatePlanForLocation({ locationId, locationName, onActivated,
       .catch(() => setPlans([]));
   }, []);
 
+  useEffect(() => {
+    setSelectedIds(new Set());
+    setMessage(null);
+    setError(null);
+  }, [locationId]);
+
   const planOptions = useMemo(() => {
     return plans
       .map((plan) => {
         const product = productDisplayName(plan.product);
-        const price =
-          `${formatINR(plan.amountInr)} · ${plan.durationDays}d`;
+        const price = `${formatINR(plan.amountInr)} · ${plan.durationDays}d`;
         return { plan, label: `${product} — ${plan.name} (${price})` };
       })
       .sort((a, b) => a.label.localeCompare(b.label));
   }, [plans]);
 
-  useEffect(() => {
-    const picked = plans.find((p) => p.id === planId);
-    if (picked && !durationDays) setDurationDays(String(picked.durationDays));
-  }, [planId, plans, durationDays]);
+  const selectedCount = selectedIds.size;
+
+  function selectPlans(predicate: (plan: Plan) => boolean) {
+    setSelectedIds(new Set(plans.filter(predicate).map((p) => p.id)));
+  }
 
   async function onSubmit(event: FormEvent) {
     event.preventDefault();
-    if (!planId || reason.trim().length < 3) return;
+    if (!selectedCount || reason.trim().length < 3) return;
     setBusy(true);
     setError(null);
     setMessage(null);
+    const ids = [...selectedIds];
+    const customDays = Number(durationDays);
+    const useCustomDays = customDays > 0;
+    const failures: string[] = [];
+    let lastEndDate = '';
+
     try {
-      const result = await api<{ id: string; endDate: string }>('/api/admin/subscriptions/comp', {
-        method: 'POST',
-        body: {
-          locationId,
-          planId,
-          reason: reason.trim(),
-          durationDays: Number(durationDays) > 0 ? Number(durationDays) : undefined,
-        },
-      });
-      setMessage(`Active until ${result.endDate}`);
-      setReason('');
-      onActivated?.();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not activate plan');
+      for (const planId of ids) {
+        const plan = plans.find((p) => p.id === planId);
+        try {
+          const result = await api<{ id: string; endDate: string }>('/api/admin/subscriptions/comp', {
+            method: 'POST',
+            body: {
+              locationId,
+              planId,
+              reason: reason.trim(),
+              durationDays: useCustomDays ? customDays : undefined,
+            },
+          });
+          lastEndDate = result.endDate;
+        } catch (err) {
+          const label = plan ? productDisplayName(plan.product) : planId;
+          const msg = err instanceof ApiError ? err.message : 'Failed';
+          failures.push(`${label}: ${msg}`);
+        }
+      }
+
+      if (failures.length === ids.length) {
+        setError(failures.join(' · '));
+      } else {
+        const ok = ids.length - failures.length;
+        const summary =
+          ok === 1 && lastEndDate
+            ? `Active until ${lastEndDate}`
+            : `Activated ${ok} plan${ok === 1 ? '' : 's'}${lastEndDate ? ` (latest until ${lastEndDate})` : ''}`;
+        setMessage(summary);
+        if (failures.length) setError(`Some failed: ${failures.join(' · ')}`);
+        setReason('');
+        setSelectedIds(new Set());
+        onActivated?.();
+      }
     } finally {
       setBusy(false);
     }
   }
 
   if (!planOptions.length) return null;
+
+  const presetClass =
+    'rounded-lg border border-line bg-white px-2 py-1 text-xs font-medium text-ink hover:bg-paper disabled:opacity-50';
 
   return (
     <form
@@ -88,16 +131,56 @@ export function ActivatePlanForLocation({ locationId, locationName, onActivated,
       {!compact ? (
         <p className="mt-0.5 text-xs text-muted">Grants access for {locationName} (logged in admin activity).</p>
       ) : null}
-      <select
-        value={planId}
-        onChange={(e) => setPlanId(e.target.value)}
-        className="mt-2 min-h-10 w-full rounded-xl border border-line bg-white px-3 text-sm"
+
+      <div className="mt-2 flex flex-wrap gap-1.5">
+        <button type="button" className={presetClass} disabled={busy} onClick={() => selectPlans(() => true)}>
+          All ({plans.length})
+        </button>
+        <button
+          type="button"
+          className={presetClass}
+          disabled={busy}
+          onClick={() => selectPlans((p) => !isTrialPlanCode(p.code))}
+        >
+          All monthly
+        </button>
+        <button
+          type="button"
+          className={presetClass}
+          disabled={busy}
+          onClick={() => selectPlans((p) => isTrialPlanCode(p.code))}
+        >
+          All trial
+        </button>
+        <button type="button" className={presetClass} disabled={busy || !selectedCount} onClick={() => setSelectedIds(new Set())}>
+          Clear
+        </button>
+      </div>
+
+      <div
+        className="mt-2 max-h-52 space-y-1 overflow-y-auto rounded-xl border border-line bg-white p-2"
+        role="group"
+        aria-label="Choose product plans"
       >
-        <option value="">Choose product / plan</option>
         {planOptions.map(({ plan, label }) => (
-          <option key={plan.id} value={plan.id}>{label}</option>
+          <label key={plan.id} className="flex cursor-pointer items-start gap-2 rounded-lg px-1 py-1.5 text-sm hover:bg-paper/80">
+            <input
+              type="checkbox"
+              className="mt-0.5"
+              checked={selectedIds.has(plan.id)}
+              disabled={busy}
+              onChange={(e) => setSelectedIds((prev) => toggleInSet(prev, plan.id, e.target.checked))}
+            />
+            <span className="min-w-0 leading-snug">{label}</span>
+          </label>
         ))}
-      </select>
+      </div>
+      {selectedCount > 0 ? (
+        <p className="mt-1 text-xs text-muted">{selectedCount} selected</p>
+      ) : (
+        <p className="mt-1 text-xs text-muted">Pick one or more plans (or use All / monthly / trial).</p>
+      )}
+
       <div className="mt-2 flex flex-wrap gap-2">
         <input
           type="number"
@@ -120,10 +203,10 @@ export function ActivatePlanForLocation({ locationId, locationName, onActivated,
       {message ? <p className="mt-2 text-xs font-semibold text-brand-dark">{message}</p> : null}
       <button
         type="submit"
-        disabled={busy || !planId || reason.trim().length < 3}
+        disabled={busy || !selectedCount || reason.trim().length < 3}
         className="mt-2 min-h-10 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-50"
       >
-        {busy ? 'Activating…' : 'Activate'}
+        {busy ? 'Activating…' : selectedCount > 1 ? `Activate ${selectedCount} plans` : 'Activate'}
       </button>
     </form>
   );

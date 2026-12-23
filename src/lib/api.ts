@@ -110,7 +110,9 @@ export async function apiBlob(path: string): Promise<Blob> {
   return response.blob();
 }
 
-export async function tryRefresh(timeoutMs = 6000): Promise<boolean> {
+let refreshInFlight: Promise<boolean> | null = null;
+
+async function refreshOnce(timeoutMs: number): Promise<boolean> {
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
@@ -129,6 +131,10 @@ export async function tryRefresh(timeoutMs = 6000): Promise<boolean> {
       payload = undefined;
     }
 
+    if (response.status === 429) {
+      return Boolean(accessToken);
+    }
+
     if (!response.ok || !payload || payload.success === false) {
       setAccessToken(null);
       return false;
@@ -142,4 +148,12 @@ export async function tryRefresh(timeoutMs = 6000): Promise<boolean> {
   } finally {
     clearTimeout(timer);
   }
+}
+
+export function tryRefresh(timeoutMs = 6000): Promise<boolean> {
+  if (refreshInFlight) return refreshInFlight;
+  refreshInFlight = refreshOnce(timeoutMs).finally(() => {
+    refreshInFlight = null;
+  });
+  return refreshInFlight;
 }

@@ -2,10 +2,13 @@ import { useMemo, useState } from 'react';
 import { MessageCircle, Phone } from 'lucide-react';
 import { CrmAvatar } from '../../components/crm/CrmAvatar';
 import { EmptyState } from '../../components/crm/EmptyState';
+import { QuotationDocActions } from '../../components/crm/QuotationDocActions';
+import { QuotationViewDrawer } from '../../components/crm/QuotationViewDrawer';
 import { Button } from '../../components/ui/Button';
 import { Segmented } from '../../components/ui/Segmented';
 import { formatInr, formatShortDate } from '../../lib/crm/format';
 import { telHref, whatsAppHref } from '../../lib/crm/whatsapp';
+import { useCrmCreateDrawer } from '../../components/crm/CrmCreateDrawer';
 import { useCrm } from '../../lib/crm/context';
 
 type QuoteFilter = 'open' | 'accepted' | 'cancelled' | 'all';
@@ -21,9 +24,13 @@ const ROW =
   'gap-3 border-b border-line px-4 py-3 text-sm last:border-b-0 sm:grid sm:grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)_6.5rem_5.5rem_5rem_auto] sm:items-center';
 
 export function CrmQuotationsPage() {
+  const { openEditDocument } = useCrmCreateDrawer();
   const { state, customerById, convertQuotationToInvoice, logCall, syncCommerce, commerceSyncing } = useCrm();
   const [filter, setFilter] = useState<QuoteFilter>('open');
+  const [viewQuoteId, setViewQuoteId] = useState<string | null>(null);
   const quotes = state.quotations.filter((q) => q.documentType === 'quotation');
+  const viewDoc = viewQuoteId ? quotes.find((q) => q.id === viewQuoteId) : undefined;
+  const viewCustomer = viewDoc ? customerById(viewDoc.customerId) : undefined;
 
   const filtered = useMemo(() => {
     if (filter === 'all') return quotes;
@@ -38,7 +45,15 @@ export function CrmQuotationsPage() {
 
   return (
     <div className="space-y-4">
+      <QuotationViewDrawer
+        open={viewQuoteId != null}
+        doc={viewDoc ?? null}
+        customer={viewCustomer}
+        state={state}
+        onClose={() => setViewQuoteId(null)}
+      />
       <Segmented
+        className="flex w-full"
         aria-label="Quotation filter"
         value={filter}
         onChange={setFilter}
@@ -100,7 +115,14 @@ export function CrmQuotationsPage() {
                     {statusLabel}
                   </span>
                   <p className="font-display font-bold tabular-nums">{formatInr(doc.total)}</p>
-                  <div className="flex flex-wrap justify-start gap-2 sm:justify-end">
+                  <div className="flex flex-wrap justify-start gap-1.5 sm:justify-end">
+                    <QuotationDocActions
+                      doc={doc}
+                      customer={customer}
+                      profile={state.profile}
+                      onView={() => setViewQuoteId(doc.id)}
+                      onEdit={() => openEditDocument(doc.id)}
+                    />
                     <a
                       href={telHref(customer.mobile)}
                       onClick={() => logCall(customer.id)}

@@ -1,6 +1,7 @@
 import type { ReactNode } from 'react';
-import { Navigate, Route, Routes, useParams } from 'react-router-dom';
+import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
 import { AdminShell } from './components/AdminShell';
+import { SkipToMain } from './components/SkipToMain';
 import { AppShell } from './components/AppShell';
 import { CrmLayout } from './components/crm/CrmLayout';
 import { QuickCommerceShell } from './components/quickcommerce/QuickCommerceShell';
@@ -13,6 +14,7 @@ import { AdminContactPage } from './pages/admin/AdminContactPage';
 import { AdminHardwareOrdersPage } from './pages/admin/AdminHardwareOrdersPage';
 import { AdminPlansPage } from './pages/admin/AdminPlansPage';
 import { AdminStoreCataloguePage } from './pages/admin/AdminStoreCataloguePage';
+import { AdminPluginsPage } from './pages/admin/AdminPluginsPage';
 import { AdminQrBatchesPage } from './pages/admin/AdminQrBatchesPage';
 import { AdminActivityPage } from './pages/admin/AdminActivityPage';
 import { AdminCounterSalePage } from './pages/admin/AdminCounterSalePage';
@@ -35,6 +37,8 @@ import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
 import { SettingsPage } from './pages/SettingsPage';
+import { PluginStorePage } from './pages/PluginStorePage';
+import { MyPluginsPage } from './pages/MyPluginsPage';
 import { ReviewPage } from './pages/public/ReviewPage';
 import { ConnectPage } from './pages/public/ConnectPage';
 import { ClaimQrPage } from './pages/public/ClaimQrPage';
@@ -73,6 +77,7 @@ import { CounterSaleShell } from './pages/counter-sale/CounterSaleShell';
 import { CounterSaleHomePage } from './pages/counter-sale/CounterSaleHomePage';
 import { CounterSaleLoginPage } from './pages/counter-sale/CounterSaleLoginPage';
 import { CounterSaleLinkPage } from './pages/counter-sale/CounterSaleLinkPage';
+import { ImpersonatePage } from './pages/ImpersonatePage';
 
 function GuestOnly({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth();
@@ -81,17 +86,23 @@ function GuestOnly({ children }: { children: ReactNode }) {
   return children;
 }
 
-function RequireAuth({ children }: { children: ReactNode }) {
-  const { user, ready } = useAuth();
+/** Merchant `/app` — super admins must use “Open panel” (impersonation), not raw tenant APIs. */
+function RequireMerchantApp({ children }: { children: ReactNode }) {
+  const { user, ready, impersonation } = useAuth();
+  const location = useLocation();
   if (!ready) return <BootScreen />;
-  if (!user) return <Navigate to="/" replace />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (user.isSuperAdmin && !impersonation) {
+    return <Navigate to="/admin" replace />;
+  }
   return children;
 }
 
 function RequireSuperAdmin({ children }: { children: ReactNode }) {
   const { user, ready, impersonation } = useAuth();
+  const location = useLocation();
   if (!ready) return <BootScreen />;
-  if (!user) return <Navigate to="/" replace />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
   if (!user.emailVerified) return <Navigate to="/verify-email" replace />;
   if (!user.isSuperAdmin || impersonation) return <Navigate to="/app" replace />;
   return children;
@@ -116,7 +127,9 @@ function BootScreen() {
 
 export default function App() {
   return (
-    <Routes>
+    <>
+      <SkipToMain />
+      <Routes>
       <Route path="/" element={<PublicEntry />} />
       <Route
         path="/login"
@@ -153,14 +166,15 @@ export default function App() {
         <Route path="login" element={<CounterSaleLoginPage />} />
         <Route path="link" element={<CounterSaleLinkPage />} />
       </Route>
+      <Route path="/impersonate" element={<ImpersonatePage />} />
       <Route
         path="/app"
         element={
-          <RequireAuth>
+          <RequireMerchantApp>
             <LocationProvider>
               <AppShell />
             </LocationProvider>
-          </RequireAuth>
+          </RequireMerchantApp>
         }
       >
         <Route index element={<DashboardPage />} />
@@ -180,6 +194,8 @@ export default function App() {
         <Route path="businesses/:businessId" element={<BusinessDetailPage />} />
         <Route path="locations" element={<LocationsPage />} />
         <Route path="settings" element={<SettingsPage />} />
+        <Route path="plugin-store" element={<PluginStorePage />} />
+        <Route path="my-plugins" element={<MyPluginsPage />} />
         <Route path="quickcrm" element={<CrmLayout />}>
           <Route path="onboarding" element={<CrmOnboardingPage />} />
           <Route element={<RequireCrmOnboarding />}>
@@ -231,8 +247,10 @@ export default function App() {
         <Route path="contact" element={<AdminContactPage />} />
         <Route path="activity" element={<AdminActivityPage />} />
         <Route path="counter-sale" element={<AdminCounterSalePage />} />
+        <Route path="plugins" element={<AdminPluginsPage />} />
       </Route>
       <Route path="*" element={<PublicEntry />} />
     </Routes>
+    </>
   );
 }

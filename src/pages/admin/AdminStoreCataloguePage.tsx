@@ -4,6 +4,7 @@ import { Sheet } from '../../components/admin/ui/Sheet';
 import { MarketplaceProductPhoto } from '../../components/marketplace/MarketplaceProductPhoto';
 import { api, ApiError } from '../../lib/api';
 import { formatINR } from '../../lib/admin-ui';
+import { isSnapshotEqual, snapshotJson } from '../../lib/form-snapshot';
 
 type Category = { id: string; name: string; sortOrder: number; isActive: boolean };
 type Product = {
@@ -22,6 +23,14 @@ type ProductDraft = { name: string; priceInr: string; imageUrl: string };
 
 const emptyProductDraft: ProductDraft = { name: '', priceInr: '349', imageUrl: '' };
 
+function productEditFingerprint(d: ProductDraft): string {
+  return snapshotJson({
+    name: d.name.trim(),
+    priceInr: Number(d.priceInr) || 0,
+    imageUrl: d.imageUrl.trim() || null,
+  });
+}
+
 function draftFromProduct(product: Product): ProductDraft {
   return {
     name: product.name,
@@ -37,6 +46,7 @@ export function AdminStoreCataloguePage() {
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<{ mode: 'add' } | { mode: 'edit'; productId: string } | null>(null);
   const [productDraft, setProductDraft] = useState<ProductDraft>(emptyProductDraft);
+  const [editBaseline, setEditBaseline] = useState('');
 
   const categoryName = useMemo(() => {
     const map = new Map(categories.map((c) => [c.id, c.name]));
@@ -71,17 +81,21 @@ export function AdminStoreCataloguePage() {
 
   function openAdd() {
     setProductDraft(emptyProductDraft);
+    setEditBaseline('');
     setSheet({ mode: 'add' });
   }
 
   function openEdit(product: Product) {
-    setProductDraft(draftFromProduct(product));
+    const next = draftFromProduct(product);
+    setProductDraft(next);
+    setEditBaseline(productEditFingerprint(next));
     setSheet({ mode: 'edit', productId: product.id });
   }
 
   function closeSheet() {
     setSheet(null);
     setProductDraft(emptyProductDraft);
+    setEditBaseline('');
   }
 
   function bodyFromDraft() {
@@ -107,6 +121,10 @@ export function AdminStoreCataloguePage() {
 
   const sheetTitle = sheet?.mode === 'edit' ? 'Edit product' : 'Add product';
   const saveLabel = sheet?.mode === 'edit' ? 'Save changes' : 'Create product';
+  const editPristine =
+    sheet?.mode === 'edit' && editBaseline
+      ? isSnapshotEqual(editBaseline, productEditFingerprint(productDraft))
+      : false;
   const previewProduct = {
     name: productDraft.name.trim() || 'Product',
     imageUrl: productDraft.imageUrl.trim() || null,
@@ -200,9 +218,14 @@ export function AdminStoreCataloguePage() {
           <div className="overflow-hidden rounded-[var(--admin-radius-ctl)] bg-[var(--admin-border-soft)]">
             <MarketplaceProductPhoto product={previewProduct} className="h-full w-full object-cover" />
           </div>
+          {sheet?.mode === 'edit' ? (
+            <p className="text-xs text-[var(--admin-muted)]">
+              {editPristine ? 'All changes saved' : 'You have unsaved changes'}
+            </p>
+          ) : null}
           <button
             type="button"
-            disabled={busy || !productDraft.name.trim()}
+            disabled={busy || !productDraft.name.trim() || editPristine}
             onClick={() => void saveProduct()}
             className="admin-btn-primary"
           >

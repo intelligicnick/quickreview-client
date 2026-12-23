@@ -1,5 +1,6 @@
 import { FileText, IndianRupee, MessageSquare, Plus, RefreshCw, UserPlus, X } from 'lucide-react';
 import { Link } from 'react-router-dom';
+import { useCrmCreateDrawer } from './CrmCreateDrawer';
 import { crmPath } from '../../lib/crm/paths';
 
 type Props = {
@@ -7,13 +8,16 @@ type Props = {
   onClose: () => void;
 };
 
-const ACTIONS = [
-  { to: crmPath('customers/new'), label: 'Customer', icon: UserPlus },
+const LINK_ACTIONS = [
   { to: crmPath('follow-ups/new'), label: 'Follow-up', icon: RefreshCw },
-  { to: crmPath('sales/new'), label: 'Sale', icon: IndianRupee },
   { to: crmPath('payments/new'), label: 'Payment', icon: IndianRupee },
   { to: crmPath('notes/new'), label: 'Note', icon: MessageSquare },
-  { to: crmPath('quotations/new'), label: 'Quotation', icon: FileText },
+] as const;
+
+const DRAWER_ACTIONS = [
+  { id: 'customer' as const, label: 'Customer', icon: UserPlus },
+  { id: 'quotation' as const, label: 'Quotation', icon: FileText },
+  { id: 'sale' as const, label: 'Sale', icon: IndianRupee },
 ];
 
 export function QuickAddFab({ onOpen }: { onOpen: () => void }) {
@@ -30,6 +34,8 @@ export function QuickAddFab({ onOpen }: { onOpen: () => void }) {
 }
 
 export function QuickAddSheet({ open, onClose }: Props) {
+  const { openCustomer, openQuotation, openSale } = useCrmCreateDrawer();
+
   if (!open) return null;
 
   return (
@@ -43,7 +49,24 @@ export function QuickAddSheet({ open, onClose }: Props) {
           </button>
         </div>
         <ul className="grid grid-cols-2 gap-2">
-          {ACTIONS.map((action) => (
+          {DRAWER_ACTIONS.map((action) => (
+            <li key={action.id}>
+              <button
+                type="button"
+                onClick={() => {
+                  onClose();
+                  if (action.id === 'customer') openCustomer();
+                  else if (action.id === 'sale') openSale();
+                  else openQuotation();
+                }}
+                className="flex min-h-14 w-full items-center gap-3 rounded-2xl border border-line bg-paper px-4 py-3 text-left text-sm font-semibold text-ink hover:bg-white"
+              >
+                <action.icon className="h-5 w-5 text-brand" />
+                {action.label}
+              </button>
+            </li>
+          ))}
+          {LINK_ACTIONS.map((action) => (
             <li key={action.to}>
               <Link
                 to={action.to}

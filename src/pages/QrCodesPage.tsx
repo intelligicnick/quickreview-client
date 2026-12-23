@@ -8,9 +8,13 @@ import { api, ApiError } from '../lib/api';
 import { isProductAccessLive } from '../lib/product-access';
 import { loadWorkspaceSnapshot } from '../lib/location-workspace';
 import { useLocationContext } from '../lib/location-context';
+import { qrAppearanceFromContrib } from '../lib/plugins/contrib';
+import { usePluginContrib } from '../lib/plugins/usePluginContrib';
 
 export function QrCodesPage() {
   const { selected } = useLocationContext();
+  const pluginContrib = usePluginContrib(selected?.businessId, 'qr.preview', selected?.id);
+  const qrAppearance = qrAppearanceFromContrib(pluginContrib);
   const [snapshot, setSnapshot] = useState<Awaited<ReturnType<typeof loadWorkspaceSnapshot>> | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [standeeCode, setStandeeCode] = useState('');
@@ -169,6 +173,7 @@ export function QrCodesPage() {
                   value={merchantDigital.targetUrl ?? merchantDigital.claimUrl}
                   size={120}
                   label={`QR ${merchantDigital.code}`}
+                  appearance={qrAppearance}
                 />
                 <div className="min-w-0 text-sm">
                   <p className="font-mono font-semibold">{merchantDigital.code}</p>

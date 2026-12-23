@@ -1,13 +1,15 @@
-import { Download, MessageCircle } from 'lucide-react';
+import { useState } from 'react';
+import { MessageCircle } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { CrmAvatar } from '../../components/crm/CrmAvatar';
 import { EmptyState } from '../../components/crm/EmptyState';
 import { Button } from '../../components/ui/Button';
-import { IconButton } from '../../components/ui/IconButton';
 import { StatTile } from '../../components/ui/StatTile';
 import { formatInr, formatShortDate, pendingAmount } from '../../lib/crm/format';
-import { downloadInvoicePdf } from '../../lib/crm/invoice-pdf';
+import { QuotationDocActions } from '../../components/crm/QuotationDocActions';
+import { QuotationViewDrawer } from '../../components/crm/QuotationViewDrawer';
 import { whatsAppHref } from '../../lib/crm/whatsapp';
+import { useCrmCreateDrawer } from '../../components/crm/CrmCreateDrawer';
 import { useCrm } from '../../lib/crm/context';
 
 const ROW =
@@ -20,8 +22,12 @@ function isThisMonth(iso: string): boolean {
 }
 
 export function CrmInvoicesPage() {
+  const { openEditDocument } = useCrmCreateDrawer();
   const { state, customerById, markInvoicePaid, reopenInvoice } = useCrm();
+  const [viewInvoiceId, setViewInvoiceId] = useState<string | null>(null);
   const invoices = state.quotations.filter((q) => q.documentType === 'invoice');
+  const viewDoc = viewInvoiceId ? invoices.find((i) => i.id === viewInvoiceId) : undefined;
+  const viewCustomer = viewDoc ? customerById(viewDoc.customerId) : undefined;
   const unpaid = invoices.filter((i) => i.status !== 'paid');
   const toCollect = unpaid.reduce((sum, i) => sum + i.total, 0);
   const collectedThisMonth = state.payments
@@ -31,23 +37,33 @@ export function CrmInvoicesPage() {
 
   return (
     <div className="space-y-4">
-      <div className="grid gap-3 sm:grid-cols-3">
+      <QuotationViewDrawer
+        open={viewInvoiceId != null}
+        doc={viewDoc ?? null}
+        customer={viewCustomer}
+        state={state}
+        onClose={() => setViewInvoiceId(null)}
+      />
+      <div className="grid grid-cols-3 gap-2">
         <StatTile
+          compact
           label="To collect"
           value={formatInr(toCollect)}
           helper={`${unpaid.length} unpaid invoice${unpaid.length === 1 ? '' : 's'}`}
           accentClassName="text-orange"
         />
         <StatTile
+          compact
           label="Collected"
           value={formatInr(collectedThisMonth)}
-          helper="Marked paid this month"
+          helper="Paid this month"
           accentClassName="text-green-700"
         />
         <StatTile
+          compact
           label="Sales balance"
           value={formatInr(salesBalance)}
-          helper="Recorded sales not fully paid"
+          helper="Not fully paid"
         />
       </div>
 
@@ -104,6 +120,13 @@ export function CrmInvoicesPage() {
                   </span>
                   <p className="font-display font-bold tabular-nums">{formatInr(doc.total)}</p>
                   <div className="flex flex-wrap items-center justify-start gap-1 sm:justify-end">
+                    <QuotationDocActions
+                      doc={doc}
+                      customer={customer}
+                      profile={state.profile}
+                      onView={() => setViewInvoiceId(doc.id)}
+                      onEdit={() => openEditDocument(doc.id)}
+                    />
                     <a
                       href={whatsAppHref(
                         customer.mobile,
@@ -116,12 +139,6 @@ export function CrmInvoicesPage() {
                     >
                       <MessageCircle className="h-[18px] w-[18px] stroke-[1.8]" aria-hidden />
                     </a>
-                    <IconButton
-                      aria-label={`Download ${doc.number} PDF`}
-                      onClick={() => downloadInvoicePdf(doc, customer)}
-                    >
-                      <Download className="h-[18px] w-[18px] stroke-[1.8]" />
-                    </IconButton>
                     {paid ? (
                       <Button variant="secondary" size="sm" type="button" onClick={() => reopenInvoice(doc.id)}>
                         Undo

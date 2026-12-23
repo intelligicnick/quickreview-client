@@ -1,3 +1,5 @@
+import { MenuCatalogSearch } from './MenuCatalogSearch';
+
 type Props = {
   search: string;
   categoryId: string | 'all';
@@ -15,16 +17,11 @@ export function MenuCatalogBrowseToolbar({
 }: Props) {
   return (
     <div className="mt-4 space-y-3">
-      <label className="block">
-        <span className="sr-only">Search products</span>
-        <input
-          type="search"
-          placeholder="Search products…"
-          value={search}
-          onChange={(e) => onSearchChange(e.target.value)}
-          className="w-full rounded-xl border border-line bg-white px-3 py-2.5 text-sm outline-none focus:border-brand"
-        />
-      </label>
+      <MenuCatalogSearch
+        value={search}
+        onChange={onSearchChange}
+        placeholder="Search products…"
+      />
       {categories.length > 1 ? (
         <div className="flex gap-2 overflow-x-auto pb-1">
           <button

@@ -6,6 +6,7 @@ import { crmPath } from '../../lib/crm/paths';
 import { CrmSubscriptionGate } from './CrmSubscriptionGate';
 import { BottomNav } from './BottomNav';
 import { CrmChrome } from './CrmChrome';
+import { CrmCreateDrawerProvider } from './CrmCreateDrawer';
 import { QuickAddFab, QuickAddSheet } from './QuickAddSheet';
 
 function CrmLayoutInner() {
@@ -19,11 +20,11 @@ function CrmLayoutInner() {
   }, [location.pathname]);
 
   return (
-    <div className="crm-shell mx-auto max-w-5xl overflow-x-hidden pb-[calc(9rem+env(safe-area-inset-bottom))] lg:max-w-none lg:pb-0">
+    <div className="crm-shell w-full min-w-0 overflow-x-hidden pb-[calc(9rem+env(safe-area-inset-bottom))] lg:pb-0">
       {!onOnboarding && !onSearch ? (
         <Link
           to={crmPath('search')}
-          className="mb-4 flex min-h-11 items-center gap-2 rounded-xl border border-line bg-white px-4 text-sm text-muted active:bg-paper lg:max-w-md"
+          className="mb-4 flex min-h-11 w-full items-center gap-2 rounded-xl border border-line bg-white px-4 text-sm text-muted active:bg-paper"
         >
           <Search className="h-4 w-4 shrink-0" />
           Search customers, sales, quotes…
@@ -46,7 +47,9 @@ export function CrmLayout() {
   return (
     <CrmProvider>
       <CrmSubscriptionGate>
-        <CrmLayoutInner />
+        <CrmCreateDrawerProvider>
+          <CrmLayoutInner />
+        </CrmCreateDrawerProvider>
       </CrmSubscriptionGate>
     </CrmProvider>
   );

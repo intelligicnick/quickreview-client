@@ -22,6 +22,7 @@ import {
   type PosterOverlayTheme,
 } from '../lib/design-poster-overlay';
 import { useLocationContext } from '../lib/location-context';
+import { GuestPreviewHeading, MobileScreenFrame } from '../components/MobileScreenFrame';
 import { PageHeader } from '../components/PageHeader';
 import { ProgressBar } from '../components/ui/ProgressBar';
 import { Button } from '../components/ui/Button';
@@ -57,8 +58,6 @@ type Hub = {
     pictureModes: Array<{ id: PictureMode; label: string; hint: string }>;
     aspectRatios: Array<{ id: ExportAspect; label: string; channel: string }>;
     imageProvider: string;
-    perchanceReady: boolean;
-    perchanceUrl: string;
   };
 };
 
@@ -104,68 +103,73 @@ const LOOKS: LookDef[] = [
   {
     id: 'festival-gold',
     label: 'Festival gold',
-    hint: 'Premium · festive',
+    hint: 'Champagne · candlelight',
     theme: {
-      gradient: 'linear-gradient(165deg, #fcd34d 0%, #92400e 48%, #1c0f05 100%)',
+      gradient:
+        'linear-gradient(152deg, #f3e2c4 0%, #c9a227 18%, #5c3d1e 52%, #1a1008 88%, #0d0804 100%)',
       headline: '#fffbeb',
-      subhead: 'rgba(255, 251, 235, 0.88)',
-      scope: 'rgba(255, 251, 235, 0.72)',
-      footer: '#fef3c7',
-      badgeBg: '#fbbf24',
-      badgeText: '#422006',
+      subhead: 'rgba(255, 251, 235, 0.9)',
+      scope: 'rgba(253, 230, 138, 0.78)',
+      footer: '#fde68a',
+      badgeBg: '#eab308',
+      badgeText: '#1c1917',
     },
   },
   {
     id: 'hot-sale',
     label: 'Hot sale',
-    hint: 'Loud · packed',
+    hint: 'Burgundy · ivory',
     theme: {
-      gradient: 'linear-gradient(165deg, #dc2626 0%, #fca5a5 42%, #fff1f2 100%)',
+      gradient:
+        'linear-gradient(152deg, #5c1620 0%, #9f2d3a 30%, #d4a5a8 58%, #f5f0ec 82%, #faf8f6 100%)',
       headline: '#ffffff',
       subhead: 'rgba(255, 255, 255, 0.92)',
-      scope: 'rgba(127, 29, 29, 0.75)',
-      footer: '#7f1d1d',
-      badgeBg: '#ffffff',
-      badgeText: '#b91c1c',
+      scope: 'rgba(254, 226, 226, 0.88)',
+      footer: '#fecaca',
+      badgeBg: '#1c1917',
+      badgeText: '#fff5f5',
     },
   },
   {
     id: 'night-glam',
     label: 'Night glam',
-    hint: 'Fast · urban',
+    hint: 'Midnight · silk',
     theme: {
-      gradient: 'linear-gradient(165deg, #818cf8 0%, #312e81 45%, #020617 100%)',
-      headline: '#e0e7ff',
-      subhead: 'rgba(224, 231, 255, 0.85)',
-      scope: 'rgba(199, 210, 254, 0.7)',
+      gradient:
+        'linear-gradient(152deg, #4c4d9e 0%, #252550 28%, #12131f 62%, #06060c 100%)',
+      headline: '#eef2ff',
+      subhead: 'rgba(238, 242, 255, 0.88)',
+      scope: 'rgba(199, 210, 254, 0.72)',
       footer: '#c7d2fe',
-      badgeBg: '#f472b6',
-      badgeText: '#1e1b4b',
+      badgeBg: '#4338ca',
+      badgeText: '#eef2ff',
     },
   },
   {
     id: 'soft-spa',
     label: 'Soft spa',
-    hint: 'Gentle · airy',
+    hint: 'Linen · blush',
     theme: {
-      gradient: 'linear-gradient(165deg, #fbcfe8 0%, #e9d5ff 50%, #fdf4ff 100%)',
-      headline: '#581c87',
-      subhead: 'rgba(88, 28, 135, 0.78)',
-      scope: 'rgba(107, 33, 168, 0.65)',
-      footer: '#6b21a8',
-      badgeBg: '#ffffff',
-      badgeText: '#7e22ce',
+      gradient:
+        'linear-gradient(152deg, #c9bdb4 0%, #e8d8d4 32%, #f4ede8 68%, #faf7f4 100%)',
+      headline: '#292524',
+      subhead: 'rgba(41, 37, 36, 0.78)',
+      scope: 'rgba(87, 83, 78, 0.62)',
+      footer: '#44403c',
+      badgeBg: '#292524',
+      badgeText: '#faf7f4',
     },
   },
   {
     id: 'clean',
     label: 'Clean',
-    hint: 'Quiet · editorial',
+    hint: 'Paper · ink',
     theme: {
-      gradient: 'linear-gradient(165deg, #e7e5e4 0%, #fafaf9 65%, #ffffff 100%)',
+      gradient:
+        'linear-gradient(180deg, #e8e2d9 0%, #f3efe8 38%, #faf9f7 72%, #ffffff 100%)',
       headline: '#1c1917',
-      subhead: 'rgba(28, 25, 23, 0.72)',
-      scope: 'rgba(28, 25, 23, 0.55)',
+      subhead: 'rgba(28, 25, 23, 0.7)',
+      scope: 'rgba(87, 83, 78, 0.52)',
       footer: '#44403c',
       badgeBg: '#1c1917',
       badgeText: '#fafaf9',
@@ -174,18 +178,44 @@ const LOOKS: LookDef[] = [
   {
     id: 'royal',
     label: 'Royal',
-    hint: 'Slow · exclusive',
+    hint: 'Obsidian · gilt',
     theme: {
-      gradient: 'linear-gradient(165deg, #eab308 0%, #44403c 50%, #0c0a09 100%)',
+      gradient:
+        'linear-gradient(152deg, #d4b896 0%, #8a7348 12%, #1a1814 38%, #0a0908 100%)',
       headline: '#fef9c3',
-      subhead: 'rgba(254, 249, 195, 0.88)',
-      scope: 'rgba(234, 179, 8, 0.65)',
-      footer: '#fde047',
-      badgeBg: '#ca8a04',
+      subhead: 'rgba(254, 249, 195, 0.9)',
+      scope: 'rgba(212, 184, 150, 0.65)',
+      footer: '#fde68a',
+      badgeBg: '#d4b896',
       badgeText: '#1c1917',
     },
   },
 ];
+
+function MoodSwatch({ theme }: { theme: PreviewTheme }) {
+  return (
+    <div className="relative h-[4.75rem] overflow-hidden rounded-lg ring-1 ring-inset ring-black/[0.06]">
+      <div className="absolute inset-0" style={{ background: theme.gradient }} aria-hidden />
+      <div className="absolute inset-0 bg-gradient-to-t from-black/20 via-transparent to-black/5" aria-hidden />
+      <div className="relative flex h-full flex-col justify-between p-2.5">
+        <div className="space-y-1">
+          <span
+            className="block h-1 w-10 rounded-full opacity-95"
+            style={{ backgroundColor: theme.headline }}
+          />
+          <span
+            className="block h-0.5 w-14 rounded-full opacity-60"
+            style={{ backgroundColor: theme.subhead }}
+          />
+        </div>
+        <span
+          className="h-2 w-16 rounded-sm opacity-95 shadow-sm"
+          style={{ backgroundColor: theme.badgeBg }}
+        />
+      </div>
+    </div>
+  );
+}
 
 /** Chip list matches EasyReview EasyStory design reference (`docs/design/easystory-easyreview-reference.png`). */
 const FESTIVALS = [
@@ -210,26 +240,27 @@ const FESTIVAL_PACK: Record<
     lookId: 'festival-gold',
     tagline: 'Glow up this diwali',
     theme: {
-      gradient: 'linear-gradient(165deg, #fde047 0%, #b45309 40%, #451a03 100%)',
-      headline: '#fff7ed',
-      subhead: 'rgba(255, 247, 237, 0.9)',
-      scope: 'rgba(253, 230, 138, 0.8)',
-      footer: '#ffedd5',
-      badgeBg: '#facc15',
-      badgeText: '#422006',
+      gradient:
+        'linear-gradient(152deg, #f3e2c4 0%, #c9a227 18%, #5c3d1e 52%, #1a1008 88%, #0d0804 100%)',
+      headline: '#fffbeb',
+      subhead: 'rgba(255, 251, 235, 0.9)',
+      scope: 'rgba(253, 230, 138, 0.78)',
+      footer: '#fde68a',
+      badgeBg: '#eab308',
+      badgeText: '#1c1917',
     },
   },
   Holi: {
     lookId: 'hot-sale',
     tagline: 'Celebrate in colour',
     theme: {
-      gradient: 'linear-gradient(160deg, #fde047 0%, #f472b6 38%, #22d3ee 68%, #c084fc 100%)',
-      headline: '#1e1b4b',
-      subhead: 'rgba(30, 27, 75, 0.82)',
-      scope: 'rgba(76, 29, 149, 0.7)',
-      footer: '#312e81',
-      badgeBg: '#ffffff',
-      badgeText: '#be185d',
+      gradient: 'linear-gradient(168deg, #f472b6 0%, #fef3c7 50%, #38bdf8 100%)',
+      headline: '#1c1917',
+      subhead: 'rgba(28, 25, 23, 0.82)',
+      scope: 'rgba(68, 64, 60, 0.65)',
+      footer: '#44403c',
+      badgeBg: '#1c1917',
+      badgeText: '#fafaf9',
     },
   },
   Eid: {
@@ -275,13 +306,13 @@ const FESTIVAL_PACK: Record<
     lookId: 'soft-spa',
     tagline: 'Happy Onam',
     theme: {
-      gradient: 'linear-gradient(165deg, #fef08a 0%, #f472b6 40%, #15803d 100%)',
-      headline: '#ffffff',
-      subhead: 'rgba(255, 255, 255, 0.9)',
-      scope: 'rgba(255, 255, 255, 0.75)',
-      footer: '#fef9c3',
+      gradient: 'linear-gradient(168deg, #fef08a 0%, #ecfdf5 45%, #166534 100%)',
+      headline: '#14532d',
+      subhead: 'rgba(20, 83, 45, 0.82)',
+      scope: 'rgba(22, 101, 52, 0.65)',
+      footer: '#15803d',
       badgeBg: '#ffffff',
-      badgeText: '#15803d',
+      badgeText: '#14532d',
     },
   },
   Pongal: {
@@ -301,13 +332,13 @@ const FESTIVAL_PACK: Record<
     lookId: 'festival-gold',
     tagline: 'Nine nights of joy',
     theme: {
-      gradient: 'linear-gradient(165deg, #f97316 0%, #c026d3 42%, #4c1d95 100%)',
+      gradient: 'linear-gradient(168deg, #c2410c 0%, #7e22ce 38%, #1e1b4b 100%)',
       headline: '#fff7ed',
       subhead: 'rgba(255, 247, 237, 0.9)',
-      scope: 'rgba(253, 186, 116, 0.8)',
+      scope: 'rgba(253, 186, 116, 0.75)',
       footer: '#fed7aa',
-      badgeBg: '#fde047',
-      badgeText: '#581c87',
+      badgeBg: '#ca8a04',
+      badgeText: '#1c1917',
     },
   },
   'Ganesh Chaturthi': {
@@ -470,34 +501,106 @@ function PosterTextBlock({
   scope,
   businessName,
   phone,
-}: PosterTextBlockProps) {
+  compact,
+}: PosterTextBlockProps & { compact?: boolean }) {
   return (
     <>
       <p
-        className="font-display text-2xl font-extrabold tracking-tight"
+        className={`font-display font-extrabold tracking-tight ${
+          compact ? 'text-[clamp(1.1rem,6.5vw,1.75rem)] leading-tight' : 'text-2xl'
+        }`}
         style={{ color: theme.headline }}
       >
         {headline}
       </p>
-      <p className="mt-1 text-sm font-medium" style={{ color: theme.subhead }}>{subhead}</p>
-      <div className="mt-auto space-y-2 pb-2">
+      <p
+        className={`mt-1 font-medium ${compact ? 'text-[clamp(0.65rem,3.2vw,0.85rem)]' : 'text-sm'}`}
+        style={{ color: theme.subhead }}
+      >
+        {subhead}
+      </p>
+      <div className="mt-auto space-y-1.5 pb-1">
         <span
-          className="inline-block rounded-md px-3 py-1.5 text-sm font-extrabold shadow-sm"
+          className={`inline-block rounded-md font-extrabold shadow-sm ${
+            compact ? 'px-2 py-1 text-[clamp(0.65rem,3vw,0.8rem)]' : 'px-3 py-1.5 text-sm'
+          }`}
           style={{ backgroundColor: theme.badgeBg, color: theme.badgeText }}
         >
           {badge}
         </span>
-        <p className="text-xs font-semibold uppercase tracking-wide" style={{ color: theme.scope }}>
+        <p
+          className={`font-semibold uppercase tracking-wide ${
+            compact ? 'text-[0.55rem]' : 'text-xs'
+          }`}
+          style={{ color: theme.scope }}
+        >
           {scope}
         </p>
         {businessName ? (
-          <p className="text-sm font-bold" style={{ color: theme.footer }}>{businessName}</p>
+          <p
+            className={`font-bold ${compact ? 'text-[clamp(0.65rem,3vw,0.8rem)]' : 'text-sm'}`}
+            style={{ color: theme.footer }}
+          >
+            {businessName}
+          </p>
         ) : null}
         {phone ? (
-          <p className="text-xs" style={{ color: theme.subhead }}>{phone}</p>
+          <p className={`${compact ? 'text-[0.6rem]' : 'text-xs'}`} style={{ color: theme.subhead }}>
+            {phone}
+          </p>
         ) : null}
       </div>
     </>
+  );
+}
+
+function PosterArtwork({
+  theme,
+  headline,
+  subhead,
+  badge,
+  scope,
+  businessName,
+  phone,
+  imageUrl,
+  compact,
+}: PreviewProps & { compact?: boolean }) {
+  const textTheme: PosterOverlayTheme = imageUrl
+    ? themeOnPhoto(theme)
+    : {
+        headline: theme.headline,
+        subhead: theme.subhead,
+        scope: theme.scope,
+        footer: theme.footer,
+        badgeBg: theme.badgeBg,
+        badgeText: theme.badgeText,
+      };
+  return (
+    <div className="relative h-full min-h-0 w-full overflow-hidden">
+      {imageUrl ? (
+        <>
+          <img src={imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
+          <div
+            className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/15 to-black/80"
+            aria-hidden
+          />
+        </>
+      ) : (
+        <div className="absolute inset-0" style={{ background: theme.gradient }} aria-hidden />
+      )}
+      <div className={`relative flex h-full min-h-full flex-col ${compact ? 'p-3' : 'p-4'}`}>
+        <PosterTextBlock
+          compact={compact}
+          theme={textTheme}
+          headline={headline}
+          subhead={subhead}
+          badge={badge}
+          scope={scope}
+          businessName={businessName}
+          phone={phone}
+        />
+      </div>
+    </div>
   );
 }
 
@@ -513,55 +616,41 @@ function StoryPhonePreview({
   imageUrl,
 }: PreviewProps) {
   const storyFrame = aspect === '9:16';
-  const textTheme: PosterOverlayTheme = imageUrl
-    ? themeOnPhoto(theme)
-    : {
-        headline: theme.headline,
-        subhead: theme.subhead,
-        scope: theme.scope,
-        footer: theme.footer,
-        badgeBg: theme.badgeBg,
-        badgeText: theme.badgeText,
-      };
+  const previewLabel = imageUrl ? 'Final look (with your text)' : 'Live preview';
+
   return (
     <div className="rounded-2xl border border-line bg-white p-4">
-      <p className="text-center text-xs font-semibold uppercase tracking-wide text-muted">
-        {imageUrl ? 'Your design' : 'Live preview'}
-      </p>
-      <div
-        className={`mx-auto mt-4 ${
-          storyFrame ? 'w-[min(100%,240px)] rounded-[2rem] border-[10px] border-ink/10 bg-ink/90 p-1 shadow-lg' : ''
-        }`}
-      >
-        <div
-          className={`relative mx-auto overflow-hidden ${ASPECT_PREVIEW_CLASS[aspect]} ${
-            storyFrame ? 'rounded-[1.35rem]' : 'rounded-xl border border-line shadow-sm'
-          }`}
-        >
-          {imageUrl ? (
-            <>
-              <img src={imageUrl} alt="" className="absolute inset-0 h-full w-full object-cover" />
-              <div
-                className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/15 to-black/80"
-                aria-hidden
-              />
-            </>
-          ) : (
-            <div className="absolute inset-0" style={{ background: theme.gradient }} aria-hidden />
-          )}
-          <div className="relative flex h-full min-h-full flex-col p-4">
-            <PosterTextBlock
-              theme={textTheme}
-              headline={headline}
-              subhead={subhead}
-              badge={badge}
-              scope={scope}
-              businessName={businessName}
-              phone={phone}
-            />
-          </div>
+      <GuestPreviewHeading>{previewLabel}</GuestPreviewHeading>
+      {storyFrame ? (
+        <MobileScreenFrame className="mx-auto mt-4 max-w-[280px]" compact hideStatusBar={false}>
+          <PosterArtwork
+            compact
+            theme={theme}
+            aspect={aspect}
+            headline={headline}
+            subhead={subhead}
+            badge={badge}
+            scope={scope}
+            businessName={businessName}
+            phone={phone}
+            imageUrl={imageUrl}
+          />
+        </MobileScreenFrame>
+      ) : (
+        <div className={`mx-auto mt-4 overflow-hidden rounded-xl border border-line shadow-sm ${ASPECT_PREVIEW_CLASS[aspect]}`}>
+          <PosterArtwork
+            theme={theme}
+            aspect={aspect}
+            headline={headline}
+            subhead={subhead}
+            badge={badge}
+            scope={scope}
+            businessName={businessName}
+            phone={phone}
+            imageUrl={imageUrl}
+          />
         </div>
-      </div>
+      )}
     </div>
   );
 }
@@ -874,7 +963,7 @@ export function QuickDesignPage() {
       {error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
 
       {selected && hub ? (
-        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_340px]">
           <div className="rounded-2xl border border-line bg-white p-5 sm:p-6">
             <div className="space-y-8">
             <section>
@@ -904,7 +993,7 @@ export function QuickDesignPage() {
                   ? 'Colours follow your festival — pick a mood to override.'
                   : 'Background and text colours stay paired for readability.'}
               </p>
-              <div className="mt-3 grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
+              <div className="mt-3 grid gap-2.5 sm:grid-cols-2 lg:grid-cols-3">
                 {LOOKS.map((item) => {
                   const selectedLook = look === item.id;
                   return (
@@ -912,16 +1001,18 @@ export function QuickDesignPage() {
                       key={item.id}
                       type="button"
                       onClick={() => selectLook(item.id)}
-                      className={`relative overflow-hidden rounded-xl border p-3 text-left transition ${
-                        selectedLook ? 'border-brand ring-2 ring-brand/20' : 'border-line hover:border-brand/30'
+                      className={`relative overflow-hidden rounded-xl border bg-paper/30 p-2.5 text-left transition ${
+                        selectedLook
+                          ? 'border-brand bg-white shadow-sm ring-2 ring-brand/15'
+                          : 'border-line hover:border-brand/25 hover:bg-white'
                       }`}
                     >
-                      <div className="h-14 rounded-lg" style={{ background: item.theme.gradient }} />
-                      <p className="mt-2 text-sm font-semibold">{item.label}</p>
-                      <p className="text-xs text-muted">{item.hint}</p>
+                      <MoodSwatch theme={item.theme} />
+                      <p className="mt-2 text-sm font-semibold text-ink">{item.label}</p>
+                      <p className="text-[11px] leading-snug text-muted">{item.hint}</p>
                       {selectedLook ? (
-                        <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-brand text-white">
-                          <Check className="h-3.5 w-3.5" />
+                        <span className="absolute right-2 top-2 flex h-6 w-6 items-center justify-center rounded-full bg-brand text-white shadow-sm">
+                          <Check className="h-3.5 w-3.5" strokeWidth={2.5} />
                         </span>
                       ) : null}
                     </button>

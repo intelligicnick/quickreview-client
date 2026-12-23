@@ -70,6 +70,31 @@ export type CatalogCategory = {
   items: Array<{ name: string; description?: string | null }>;
 };
 
+/** Categories and items as guests see them — drops empty categories and hidden items. */
+export function categoriesWithGuestVisibleItems<
+  T extends { items: Array<{ isAvailable?: boolean }> },
+>(categories: T[]): T[] {
+  return partitionGuestCatalogCategories(categories).available;
+}
+
+export function partitionGuestCatalogCategories<
+  T extends { items: Array<{ isAvailable?: boolean }> },
+>(categories: T[]): { available: T[]; unavailable: T[] } {
+  const available = categories
+    .map((category) => ({
+      ...category,
+      items: category.items.filter((item) => item.isAvailable !== false),
+    }))
+    .filter((category) => category.items.length > 0) as T[];
+  const unavailable = categories
+    .map((category) => ({
+      ...category,
+      items: category.items.filter((item) => item.isAvailable === false),
+    }))
+    .filter((category) => category.items.length > 0) as T[];
+  return { available, unavailable };
+}
+
 export function filterMenuCatalog<T extends CatalogCategory>(
   categories: T[],
   search: string,

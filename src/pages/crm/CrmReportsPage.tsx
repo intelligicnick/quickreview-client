@@ -1,10 +1,19 @@
 import { useMemo, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { StatPill } from '../../components/crm/StatPill';
+import { CrmSubpage } from '../../components/crm/CrmSubpage';
+import { Segmented } from '../../components/ui/Segmented';
 import { formatInr, pendingAmount, startOfDay } from '../../lib/crm/format';
+import { crmPath } from '../../lib/crm/paths';
 import { useCrm } from '../../lib/crm/context';
 
 type Range = 'today' | 'week' | 'month' | 'all';
+
+const RANGE_OPTIONS: { id: Range; label: string }[] = [
+  { id: 'today', label: 'Today' },
+  { id: 'week', label: 'This week' },
+  { id: 'month', label: 'This month' },
+  { id: 'all', label: 'All time' },
+];
 
 export function CrmReportsPage() {
   const { state } = useCrm();
@@ -32,29 +41,20 @@ export function CrmReportsPage() {
   const followUpsDone = state.followUps.filter((f) => f.completedAt && inRange(f.completedAt)).length;
 
   return (
-    <div className="space-y-6">
-      <Link to="/app/quickcrm/more" className="text-sm font-semibold text-brand">← More</Link>
-      <h1 className="font-display text-2xl font-bold">Reports</h1>
-      <div className="flex flex-wrap gap-2">
-        {(['today', 'week', 'month', 'all'] as Range[]).map((r) => (
-          <button
-            key={r}
-            type="button"
-            onClick={() => setRange(r)}
-            className={`rounded-full px-4 py-2 text-sm font-semibold capitalize ${
-              range === r ? 'bg-brand text-white' : 'border border-line bg-white text-muted'
-            }`}
-          >
-            {r === 'all' ? 'All time' : r === 'week' ? 'This week' : r === 'month' ? 'This month' : 'Today'}
-          </button>
-        ))}
+    <CrmSubpage backTo={crmPath('more')} backLabel="More" title="Reports">
+      <Segmented
+        className="flex w-full"
+        aria-label="Report range"
+        value={range}
+        onChange={setRange}
+        options={RANGE_OPTIONS}
+      />
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <StatPill compact label="Revenue" value={formatInr(revenue)} />
+        <StatPill compact label="New customers" value={newCustomers} />
+        <StatPill compact label="Pending payments" value={formatInr(pending)} />
+        <StatPill compact label="Follow-ups done" value={followUpsDone} />
       </div>
-      <div className="grid grid-cols-2 gap-3">
-        <StatPill label="Revenue" value={formatInr(revenue)} />
-        <StatPill label="New customers" value={newCustomers} />
-        <StatPill label="Pending payments" value={formatInr(pending)} />
-        <StatPill label="Follow-ups done" value={followUpsDone} />
-      </div>
-    </div>
+    </CrmSubpage>
   );
 }

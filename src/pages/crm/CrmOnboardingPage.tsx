@@ -1,6 +1,9 @@
-import { useEffect, useState, type ReactNode } from 'react';
+import { useEffect, useState } from 'react';
 import { Navigate, useNavigate } from 'react-router-dom';
+import { CrmFormField, CrmPanel } from '../../components/crm/CrmSubpage';
+import { Button } from '../../components/ui/Button';
 import { BUSINESS_TYPE_LABELS } from '../../lib/crm/terminology';
+import { crmPath } from '../../lib/crm/paths';
 import { useCrm } from '../../lib/crm/context';
 import type { BusinessType, CrmProfile } from '../../lib/crm/types';
 import { useLocationContext } from '../../lib/location-context';
@@ -23,14 +26,13 @@ export function CrmOnboardingPage() {
 
   useEffect(() => {
     if (draft.businessName?.trim()) return;
-    const fromProfile =
-      selected?.businessName?.trim() || selected?.name?.trim() || '';
+    const fromProfile = selected?.businessName?.trim() || selected?.name?.trim() || '';
     if (!fromProfile) return;
     setDraft((prev) => ({ ...prev, businessName: fromProfile }));
   }, [selected?.businessName, selected?.name, draft.businessName]);
 
   if (state.profile?.onboardedAt) {
-    return <Navigate to="/app/quickcrm" replace />;
+    return <Navigate to={crmPath()} replace />;
   }
 
   function next() {
@@ -44,7 +46,7 @@ export function CrmOnboardingPage() {
         goals: draft.goals!.length ? draft.goals! : ['customers'],
         onboardedAt: new Date().toISOString(),
       });
-      navigate('/app/quickcrm', { replace: true });
+      navigate(crmPath(), { replace: true });
     }
   }
 
@@ -58,12 +60,12 @@ export function CrmOnboardingPage() {
   return (
     <div className="mx-auto max-w-md pb-6">
       <p className="text-sm font-medium text-brand">Step {step + 1} of 5</p>
-      <h1 className="mt-2 font-display text-2xl font-bold">Welcome to QuickReview</h1>
+      <h1 className="mt-2 font-display text-2xl font-bold tracking-tight">Welcome to Quick CRM</h1>
       <p className="mt-2 text-sm text-muted">Set up in under 2 minutes — no training needed.</p>
 
-      <div className="mt-8 space-y-4">
+      <CrmPanel className="mt-8 space-y-4">
         {step === 0 ? (
-          <Field label="Business name" required>
+          <CrmFormField label="Business name" required>
             <input
               autoFocus
               className="field"
@@ -71,17 +73,17 @@ export function CrmOnboardingPage() {
               onChange={(e) => setDraft({ ...draft, businessName: e.target.value })}
               placeholder="ABC Enterprises"
             />
-          </Field>
+          </CrmFormField>
         ) : null}
         {step === 1 ? (
-          <Field label="What type of business do you run?" required>
+          <CrmFormField label="What type of business do you run?" required>
             <div className="grid grid-cols-2 gap-2">
               {(Object.keys(BUSINESS_TYPE_LABELS) as BusinessType[]).map((key) => (
                 <button
                   key={key}
                   type="button"
                   onClick={() => setDraft({ ...draft, businessType: key })}
-                  className={`rounded-xl border px-3 py-3 text-left text-sm font-medium ${
+                  className={`rounded-[10px] border px-3 py-3 text-left text-sm font-medium ${
                     draft.businessType === key ? 'border-brand bg-brand/10 text-brand-dark' : 'border-line bg-white'
                   }`}
                 >
@@ -89,20 +91,20 @@ export function CrmOnboardingPage() {
                 </button>
               ))}
             </div>
-          </Field>
+          </CrmFormField>
         ) : null}
         {step === 2 ? (
-          <Field label="Your name" required>
+          <CrmFormField label="Your name" required>
             <input
               autoFocus
               className="field"
               value={draft.ownerName ?? ''}
               onChange={(e) => setDraft({ ...draft, ownerName: e.target.value })}
             />
-          </Field>
+          </CrmFormField>
         ) : null}
         {step === 3 ? (
-          <Field label="Mobile number" required>
+          <CrmFormField label="Mobile number" required>
             <input
               autoFocus
               className="field"
@@ -111,10 +113,10 @@ export function CrmOnboardingPage() {
               onChange={(e) => setDraft({ ...draft, mobile: e.target.value })}
               placeholder="98XXXXXXXX"
             />
-          </Field>
+          </CrmFormField>
         ) : null}
         {step === 4 ? (
-          <Field label="What do you want to manage?">
+          <CrmFormField label="What do you want to manage?">
             <div className="flex flex-wrap gap-2">
               {GOALS.map((g) => {
                 const on = draft.goals?.includes(g.id);
@@ -137,25 +139,13 @@ export function CrmOnboardingPage() {
                 );
               })}
             </div>
-          </Field>
+          </CrmFormField>
         ) : null}
-      </div>
+      </CrmPanel>
 
-      <button type="button" disabled={!canNext} onClick={next} className="btn-gradient mt-10 w-full disabled:opacity-50">
+      <Button type="button" disabled={!canNext} onClick={next} className="mt-6 w-full">
         {step === 4 ? 'Go to dashboard' : 'Continue'}
-      </button>
+      </Button>
     </div>
-  );
-}
-
-function Field({ label, required, children }: { label: string; required?: boolean; children: ReactNode }) {
-  return (
-    <label className="block">
-      <span className="text-sm font-semibold text-ink">
-        {label}
-        {required ? ' *' : ''}
-      </span>
-      <div className="mt-2">{children}</div>
-    </label>
   );
 }

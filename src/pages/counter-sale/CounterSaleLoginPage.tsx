@@ -112,8 +112,9 @@ export function CounterSaleLoginPage() {
         <button
           type="submit"
           disabled={!canSubmit}
+          aria-busy={busy}
           className={`h-14 w-full rounded-[14px] text-base font-semibold cs-focus ${
-            canSubmit ? 'bg-[#1A5FD6] text-white' : 'cursor-not-allowed bg-[#E3E8EF] text-[#5B6474]'
+            canSubmit ? 'cursor-pointer bg-[#1A5FD6] text-white' : 'cursor-not-allowed bg-[#E3E8EF] text-[#5B6474]'
           }`}
         >
           {busy ? 'Signing in…' : 'Continue'}

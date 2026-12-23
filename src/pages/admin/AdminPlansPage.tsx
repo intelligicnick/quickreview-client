@@ -5,6 +5,7 @@ import { ADMIN_PRODUCT_LABEL, productDisplayName } from '../../lib/admin-product
 import { api, ApiError } from '../../lib/api';
 import { formatINR, pluralize } from '../../lib/admin-ui';
 import { isTrialPlanCode } from '../../lib/plan-codes';
+import { isSnapshotEqual, snapshotJson } from '../../lib/form-snapshot';
 
 type Plan = {
   id: string;
@@ -37,6 +38,15 @@ const emptyDraft = (product = 'QUICK_REVIEW'): PlanDraft => ({
   isActive: true,
 });
 
+function planEditFingerprint(d: PlanDraft): string {
+  return snapshotJson({
+    name: d.name.trim(),
+    amountInr: Number(d.amountInr) || 0,
+    durationDays: Number(d.durationDays) || 1,
+    isActive: d.isActive,
+  });
+}
+
 function draftFromPlan(plan: Plan): PlanDraft {
   return {
     code: plan.code,
@@ -54,6 +64,7 @@ export function AdminPlansPage() {
   const [busy, setBusy] = useState(false);
   const [sheet, setSheet] = useState<{ mode: 'add' } | { mode: 'edit'; planId: string } | null>(null);
   const [draft, setDraft] = useState<PlanDraft>(emptyDraft());
+  const [editBaseline, setEditBaseline] = useState('');
 
   const planGrid = useMemo(() => {
     const byProduct = new Map<string, { trial?: Plan; monthly?: Plan }>();
@@ -114,13 +125,16 @@ export function AdminPlansPage() {
   }
 
   function openEdit(plan: Plan) {
-    setDraft(draftFromPlan(plan));
+    const next = draftFromPlan(plan);
+    setDraft(next);
+    setEditBaseline(planEditFingerprint(next));
     setSheet({ mode: 'edit', planId: plan.id });
   }
 
   function closeSheet() {
     setSheet(null);
     setDraft(emptyDraft());
+    setEditBaseline('');
   }
 
   function bodyFromDraft() {
@@ -164,10 +178,16 @@ export function AdminPlansPage() {
 
   const sheetTitle = sheet?.mode === 'edit' ? 'Edit plan' : 'Add plan';
   const saveLabel = sheet?.mode === 'edit' ? 'Save changes' : 'Create plan';
+  const editPristine =
+    sheet?.mode === 'edit' && editBaseline
+      ? isSnapshotEqual(editBaseline, planEditFingerprint(draft))
+      : false;
+
   const canSave =
     draft.name.trim().length > 0 &&
     (sheet?.mode === 'edit' || draft.code.trim().length > 1) &&
-    Number(draft.durationDays) > 0;
+    Number(draft.durationDays) > 0 &&
+    !editPristine;
 
   function planCell(product: string, plan: Plan | undefined, kind: 'trial' | 'paid') {
     if (!plan) {
@@ -329,6 +349,11 @@ export function AdminPlansPage() {
             />
             <span>Offer to new merchants</span>
           </label>
+          {sheet?.mode === 'edit' ? (
+            <p className="text-xs text-[var(--admin-muted)]">
+              {editPristine ? 'All changes saved' : 'You have unsaved changes'}
+            </p>
+          ) : null}
           <button type="button" disabled={busy || !canSave} onClick={() => void savePlan()} className="admin-btn-primary">
             {saveLabel}
           </button>

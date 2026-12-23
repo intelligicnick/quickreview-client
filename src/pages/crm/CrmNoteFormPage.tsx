@@ -1,5 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
+import { CrmFormField, CrmPanel, CrmSubmitButton, CrmSubpage, crmSecondaryLinkClass } from '../../components/crm/CrmSubpage';
+import { crmPath } from '../../lib/crm/paths';
 import { useCrm } from '../../lib/crm/context';
 
 export function CrmNoteFormPage() {
@@ -12,23 +14,32 @@ export function CrmNoteFormPage() {
     e.preventDefault();
     if (!customerId || !text.trim()) return;
     addNote(customerId, text.trim());
-    navigate(`/app/quickcrm/customers/${customerId}`, { replace: true });
+    navigate(crmPath(`customers/${customerId}`), { replace: true });
   }
 
   return (
-    <div className="mx-auto max-w-lg space-y-6">
-      <h1 className="font-display text-2xl font-bold">Add note</h1>
-      <form onSubmit={submit} className="space-y-4">
-        <select className="field" value={customerId} onChange={(e) => setCustomerId(e.target.value)} required>
-          <option value="">Customer</option>
-          {state.customers.map((c) => (
-            <option key={c.id} value={c.id}>{c.name}</option>
-          ))}
-        </select>
-        <textarea className="field min-h-32" value={text} onChange={(e) => setText(e.target.value)} required />
-        <button type="submit" className="btn-gradient w-full">Save note</button>
-        <Link to="/app" className="block text-center text-sm text-muted">Cancel</Link>
-      </form>
-    </div>
+    <CrmSubpage backTo={crmPath('customers')} backLabel="Customers" title="Add note">
+      <CrmPanel>
+        <form onSubmit={submit} className="space-y-4">
+          <CrmFormField label="Customer" required>
+            <select className="field" value={customerId} onChange={(e) => setCustomerId(e.target.value)} required>
+              <option value="">Select</option>
+              {state.customers.map((c) => (
+                <option key={c.id} value={c.id}>
+                  {c.name}
+                </option>
+              ))}
+            </select>
+          </CrmFormField>
+          <CrmFormField label="Note" required>
+            <textarea className="field min-h-32" value={text} onChange={(e) => setText(e.target.value)} required />
+          </CrmFormField>
+          <CrmSubmitButton>Save note</CrmSubmitButton>
+          <Link to={crmPath('customers')} className={crmSecondaryLinkClass}>
+            Cancel
+          </Link>
+        </form>
+      </CrmPanel>
+    </CrmSubpage>
   );
 }

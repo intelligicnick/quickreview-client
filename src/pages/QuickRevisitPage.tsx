@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { Check, Copy, ExternalLink, Search, Users } from 'lucide-react';
 import { LockedQrGate } from '../components/LockedQrGate';
@@ -8,6 +8,7 @@ import { QrProductCard } from '../components/QrProductCard';
 import { api, ApiError } from '../lib/api';
 import { productStatusLabel } from '../lib/location-workspace';
 import { useLocationContext } from '../lib/location-context';
+import { isSnapshotEqual, snapshotJson } from '../lib/form-snapshot';
 
 type Tab = 'overview' | 'customers' | 'settings' | 'rewards';
 
@@ -81,6 +82,15 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'settings', label: 'Settings' },
 ];
 
+function rewardsSnapshotShape(rows: RewardRow[]) {
+  return rows.map((r) => ({
+    id: r.id,
+    name: r.name.trim(),
+    visitThreshold: r.visitThreshold,
+    rewardValue: r.rewardValue?.trim() ?? '',
+  }));
+}
+
 function formatWhen(iso: string | null) {
   if (!iso) return '—';
   return new Date(iso).toLocaleString(undefined, {
@@ -103,6 +113,7 @@ export function QuickRevisitPage() {
   const [error, setError] = useState<string | null>(null);
   const [msg, setMsg] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
+  const [rewardsSnapshot, setRewardsSnapshot] = useState('');
 
   async function loadHub() {
     if (!selected) return;
@@ -110,9 +121,18 @@ export function QuickRevisitPage() {
     const settingsBundle = await api<{ rewards: RewardRow[] }>(
       `/api/locations/${selected.id}/quickrevisit/settings`,
     );
+    const nextRewards = settingsBundle.rewards.length
+      ? settingsBundle.rewards
+      : [{ name: '', visitThreshold: 3 }];
     setSummary(hub);
-    setRewards(settingsBundle.rewards.length ? settingsBundle.rewards : [{ name: '', visitThreshold: 3 }]);
+    setRewards(nextRewards);
+    setRewardsSnapshot(snapshotJson(rewardsSnapshotShape(nextRewards)));
   }
+
+  const rewardsPristine = useMemo(() => {
+    if (!rewardsSnapshot) return true;
+    return isSnapshotEqual(rewardsSnapshot, snapshotJson(rewardsSnapshotShape(rewards)));
+  }, [rewardsSnapshot, rewards]);
 
   useEffect(() => {
     if (!selected) {
@@ -162,7 +182,7 @@ export function QuickRevisitPage() {
   }
 
   async function saveRewards() {
-    if (!selected) return;
+    if (!selected || rewardsPristine) return;
     const cleaned = rewards
       .filter((r) => r.name.trim() && r.visitThreshold > 0)
       .map((r) => ({
@@ -178,6 +198,7 @@ export function QuickRevisitPage() {
       { method: 'PATCH', body: { rewards: cleaned } },
     );
     setRewards(result.rewards);
+    setRewardsSnapshot(snapshotJson(rewardsSnapshotShape(result.rewards)));
     setMsg('Rewards updated');
   }
 
@@ -460,7 +481,8 @@ export function QuickRevisitPage() {
             </button>
             <button
               type="button"
-              className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white"
+              disabled={rewardsPristine}
+              className="rounded-xl bg-brand px-4 py-2 text-sm font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
               onClick={() => void saveRewards().catch(() => setError('Could not save rewards'))}
             >
               Save rewards

@@ -16,7 +16,7 @@ export function BottomNav() {
       className="fixed inset-x-0 bottom-0 z-40 border-t border-line bg-white/95 backdrop-blur touch-manipulation pb-[env(safe-area-inset-bottom)] lg:hidden"
       aria-label="QuickReview CRM"
     >
-      <ul className="mx-auto flex max-w-lg">
+      <ul className="mx-auto flex w-full max-w-[1200px]">
         {ITEMS.map((item) => (
           <li key={item.to} className="flex-1">
             <NavLink

@@ -11,6 +11,16 @@ store.createQuotation(s, {
 assert.equal(s.customers[0].status, 'quotation');
 assert.equal(s.quotations[0].total, 1180);
 assert.equal(s.quotations[0].documentType, 'quotation');
+store.updateDocument(s, s.quotations[0].id, {
+  customerId: c.id,
+  discount: 0,
+  lines: [
+    { name: 'A', quantity: 1, unitPrice: 500, taxPercent: 18 },
+    { name: 'B', quantity: 2, unitPrice: 100, taxPercent: 18 },
+  ],
+});
+assert.equal(s.quotations[0].lines.length, 2);
+assert.equal(s.quotations[0].total, 826);
 const inv = store.convertQuotationToInvoice(s, s.quotations[0].id);
 assert.ok(inv?.documentType === 'invoice');
 store.recordPayment(s, { saleId: s.sales[0].id, amount: 1180 });

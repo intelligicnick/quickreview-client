@@ -19,14 +19,14 @@ export type PosterOverlayText = {
 };
 
 /** Readable text on top of a photo background. */
-export function themeOnPhoto(theme: PosterOverlayTheme): PosterOverlayTheme {
+export function themeOnPhoto(_theme: PosterOverlayTheme): PosterOverlayTheme {
   return {
-    headline: '#fffbeb',
-    subhead: 'rgba(255, 251, 235, 0.9)',
-    scope: 'rgba(255, 251, 235, 0.78)',
-    footer: '#fef3c7',
-    badgeBg: theme.badgeBg,
-    badgeText: theme.badgeText,
+    headline: '#fafaf9',
+    subhead: 'rgba(250, 250, 249, 0.92)',
+    scope: 'rgba(231, 229, 228, 0.88)',
+    footer: '#f5f5f4',
+    badgeBg: '#1c1917',
+    badgeText: '#fafaf9',
   };
 }
 

@@ -51,11 +51,11 @@ export function CrmFollowUpsPage() {
 
   return (
     <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-3 lg:grid-cols-4">
-        <StatTile label="Overdue" value={overdue} accentClassName={overdue > 0 ? 'text-red-700' : undefined} />
-        <StatTile label="Today" value={today} />
-        <StatTile label="Upcoming" value={upcoming} accentClassName={upcoming > 0 ? 'text-brand' : undefined} />
-        <StatTile label="Done" value={doneCount} accentClassName={doneCount > 0 ? 'text-green-700' : undefined} />
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <StatTile compact label="Overdue" value={overdue} accentClassName={overdue > 0 ? 'text-red-700' : undefined} />
+        <StatTile compact label="Today" value={today} />
+        <StatTile compact label="Upcoming" value={upcoming} accentClassName={upcoming > 0 ? 'text-brand' : undefined} />
+        <StatTile compact label="Done" value={doneCount} accentClassName={doneCount > 0 ? 'text-green-700' : undefined} />
       </div>
 
       {open.length === 0 ? (
@@ -71,32 +71,30 @@ export function CrmFollowUpsPage() {
           {groups.map(([heading, items]) => (
             <section key={heading}>
               <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{heading}</h2>
-              <ul className="mt-3 space-y-3">
+              <ul className="mt-2 grid gap-2 lg:grid-cols-2">
                 {items.map((fu) => {
                   const customer = customerById(fu.customerId);
                   if (!customer) return null;
                   return (
                     <li
                       key={fu.id}
-                      className="flex flex-col gap-3 rounded-2xl border border-line bg-white p-4 sm:flex-row sm:items-center sm:justify-between"
+                      className="flex flex-col gap-2 rounded-xl border border-line bg-white p-2.5 sm:flex-row sm:items-center sm:justify-between"
                     >
-                      <div className="flex min-w-0 gap-3">
-                        <CrmAvatar name={customer.name} />
+                      <div className="flex min-w-0 gap-2">
+                        <CrmAvatar name={customer.name} className="!h-8 !w-8 text-[11px]" />
                         <div className="min-w-0">
-                          <p className="font-semibold text-ink">
-                            {customer.name}
-                            {customer.company ? (
-                              <span className="font-normal text-muted"> · {customer.company}</span>
-                            ) : null}
+                          <p className="truncate text-sm font-semibold text-ink">{customer.name}</p>
+                          <p className="truncate text-[11px] text-muted">
+                            {fu.reason}
+                            {customer.company ? ` · ${customer.company}` : ''}
                           </p>
-                          <p className="mt-0.5 text-sm text-muted">{fu.reason}</p>
                         </div>
                       </div>
-                      <div className="flex flex-wrap gap-2">
+                      <div className="flex flex-wrap gap-1.5">
                         <a
                           href={telHref(customer.mobile)}
                           onClick={() => logCall(customer.id)}
-                          className="inline-flex min-h-10 items-center justify-center rounded-[10px] border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-line-soft"
+                          className="inline-flex min-h-8 items-center justify-center rounded-[10px] border border-line px-2.5 text-xs font-semibold text-ink hover:bg-line-soft"
                         >
                           Call
                         </a>
@@ -104,18 +102,18 @@ export function CrmFollowUpsPage() {
                           href={whatsAppHref(customer.mobile, `Hi ${customer.name}, ${fu.reason}`)}
                           target="_blank"
                           rel="noreferrer"
-                          className="inline-flex min-h-10 items-center justify-center rounded-[10px] border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-line-soft"
+                          className="inline-flex min-h-8 items-center justify-center rounded-[10px] border border-line px-2.5 text-xs font-semibold text-ink hover:bg-line-soft"
                         >
-                          WhatsApp
+                          WA
                         </a>
                         <Link
                           to={`/app/quickcrm/follow-ups/new?customer=${customer.id}&reschedule=${fu.id}`}
-                          className="inline-flex min-h-10 items-center justify-center rounded-[10px] border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-line-soft"
+                          className="inline-flex min-h-8 items-center justify-center rounded-[10px] border border-line px-2.5 text-xs font-semibold text-ink hover:bg-line-soft"
                         >
-                          Reschedule
+                          Move
                         </Link>
                         <Button type="button" variant="dark" size="sm" onClick={() => completeFollowUp(fu.id)}>
-                          Mark done
+                          Done
                         </Button>
                       </div>
                     </li>

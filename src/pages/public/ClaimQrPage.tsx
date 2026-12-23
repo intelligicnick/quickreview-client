@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useParams } from 'react-router-dom';
+import { Link, useParams } from 'react-router-dom';
 import { api, ApiError } from '../../lib/api';
 import { BrandMark } from '../../components/BrandMark';
 
@@ -48,8 +48,8 @@ export function ClaimQrPage() {
 
   if (state === 'loading' || state === 'redirect') {
     return (
-      <div className="flex min-h-dvh items-center justify-center bg-paper text-sm text-muted">
-        Loading…
+      <div className="flex min-h-dvh items-center justify-center bg-paper text-sm text-muted" role="status">
+        Opening your link…
       </div>
     );
   }
@@ -59,13 +59,29 @@ export function ClaimQrPage() {
       <div className="w-full max-w-md rounded-3xl border border-line bg-white p-6 shadow-sm">
         <BrandMark className="mx-auto !h-8" />
         {state === 'unassigned' ? (
-          <p className="mt-6 text-center text-sm text-muted">No data found</p>
+          <div className="mt-6 space-y-3 text-center text-sm">
+            <p className="font-semibold text-ink">This standee is not linked yet</p>
+            <p className="text-muted">
+              Sign in to QuickReview and claim code <span className="font-mono font-semibold">{displayCode}</span> from
+              QR codes & standees.
+            </p>
+            <Link
+              to="/login"
+              className="inline-flex min-h-11 cursor-pointer items-center justify-center rounded-xl bg-brand px-4 font-semibold text-white no-underline hover:bg-brand-dark"
+            >
+              Sign in to claim
+            </Link>
+          </div>
         ) : null}
         {state === 'missing' ? (
-          <p className="mt-6 text-center text-sm text-muted">No data found</p>
+          <p className="mt-6 text-center text-sm text-muted" role="alert">
+            We could not find a standee with code {displayCode}. Check the code on your card and try again.
+          </p>
         ) : null}
         {state === 'error' ? (
-          <p className="mt-6 text-center text-sm text-red-700">{error}</p>
+          <p className="mt-6 text-center text-sm text-red-700" role="alert">
+            {error}
+          </p>
         ) : null}
       </div>
     </div>

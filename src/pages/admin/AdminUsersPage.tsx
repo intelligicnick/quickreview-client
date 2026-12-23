@@ -1,7 +1,10 @@
 import { useEffect, useState } from 'react';
 import { Link, useSearchParams } from 'react-router-dom';
+import { Users } from 'lucide-react';
 import { api, ApiError } from '../../lib/api';
 import type { PublicUser } from '../../lib/types';
+import { PageHeader } from '../../components/admin/PageHeader';
+import { EmptyState } from '../../components/ui/EmptyState';
 
 type AdminUser = PublicUser & { businessCount: number };
 
@@ -68,35 +71,82 @@ export function AdminUsersPage() {
     setParams(next);
   }
 
+  const hasActiveFilters = Boolean(query || status);
+
+  function clearFilters() {
+    setDraft('');
+    setParams({}, { replace: true });
+  }
+
   return (
     <div>
-      <h1 className="text-2xl font-extrabold tracking-tight">Merchants</h1>
-      <p className="mt-1 text-sm text-muted">Search accounts, then open Merchant 360 to verify payments or enter their panel.</p>
+      <PageHeader
+        title="Merchants"
+        subtitle="Search accounts, then open Merchant 360 to verify payments or enter their panel."
+      />
       <input
         value={draft}
         onChange={(event) => setDraft(event.target.value)}
         placeholder="Search as you type — name or email"
-        className="mt-5 min-h-11 w-full rounded-xl border border-line bg-white px-3 text-base outline-none ring-brand/20 focus:border-brand focus:ring-4 sm:text-sm"
+        aria-label="Search merchants"
+        className="admin-ctl admin-ctl-form mt-2 w-full"
       />
-      <div className="mt-3 flex flex-wrap gap-2">
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         {FILTERS.map((filter) => (
           <button
             key={filter.id || 'all'}
             type="button"
             onClick={() => setStatus(filter.id)}
-            className={`min-h-10 rounded-full px-3 text-sm font-semibold ${
+            className={`min-h-10 cursor-pointer rounded-full px-3 text-sm font-semibold ${
               status === filter.id ? 'bg-ink text-white' : 'bg-white text-muted ring-1 ring-line'
             }`}
           >
             {filter.label}
           </button>
         ))}
+        {hasActiveFilters ? (
+          <button
+            type="button"
+            onClick={clearFilters}
+            className="min-h-10 cursor-pointer px-2 text-sm font-semibold text-brand"
+          >
+            Clear filters
+          </button>
+        ) : null}
+        {!loading ? (
+          <span className="ml-auto text-xs text-muted">
+            {users.length} {users.length === 1 ? 'merchant' : 'merchants'}
+          </span>
+        ) : null}
       </div>
-      {error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
-      {loading ? <p className="mt-6 text-sm text-muted">Loading…</p> : null}
+      {error ? (
+        <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700" role="alert">
+          {error}
+        </p>
+      ) : null}
+      {loading ? <p className="mt-6 text-sm text-muted">Loading merchants…</p> : null}
       {!loading && users.length === 0 ? (
-        <div className="mt-6 rounded-2xl border border-dashed border-line bg-white p-8 text-center">
-          <p className="font-semibold">No merchants match</p>
+        <div className="mt-6">
+          <EmptyState
+            icon={<Users className="h-6 w-6" aria-hidden />}
+            title="No merchants match"
+            description={
+              hasActiveFilters
+                ? 'Try a different search or clear filters to see everyone.'
+                : 'New registrations will show up here.'
+            }
+            action={
+              hasActiveFilters ? (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  className="cursor-pointer text-sm font-semibold text-brand"
+                >
+                  Clear filters
+                </button>
+              ) : undefined
+            }
+          />
         </div>
       ) : null}
       <div className="mt-4 space-y-3">
