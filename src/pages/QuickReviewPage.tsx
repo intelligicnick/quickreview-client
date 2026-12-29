@@ -148,11 +148,11 @@ function InboxStars({ stars }: { stars: number }) {
   );
 }
 
-function buildTabs(openInbox: number): { id: Tab; label: string }[] {
+function buildTabs(): { id: Tab; label: string }[] {
   return [
     { id: 'qr', label: 'QR & link' },
     { id: 'stats', label: 'Analytics' },
-    { id: 'inbox', label: openInbox > 0 ? `Inbox (${openInbox})` : 'Inbox' },
+    { id: 'inbox', label: 'Inbox' },
     { id: 'settings', label: 'AI settings' },
   ];
 }
@@ -356,12 +356,12 @@ export function QuickReviewPage() {
   const leftWithoutFinishing = Math.max(0, pageViews - googleOpens - privateFeedback);
   const leftPct = pageViews > 0 ? (leftWithoutFinishing / pageViews) * 100 : 0;
 
-  const tabItems = buildTabs(inbox.length).map((t) => ({
+  const tabItems = buildTabs().map((t) => ({
     id: t.id,
     label: t.label,
     badge:
       t.id === 'inbox' && inbox.length > 0 ? (
-        <span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-700">{inbox.length} new</span>
+        <span className="rounded-full bg-red-50 px-1.5 py-0.5 text-[10px] font-bold text-red-700">{inbox.length}</span>
       ) : undefined,
   }));
 
@@ -399,9 +399,15 @@ export function QuickReviewPage() {
       {error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
 
       {selected && summary ? (
-        <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
+        <div className="mt-6 grid gap-6 xl:grid-cols-[minmax(0,1fr)_300px]">
           <div className="min-w-0">
-          <Tabs aria-label="QuickReview sections" value={tab} onChange={setTab} items={tabItems} />
+            <Tabs
+              aria-label="QuickReview sections"
+              value={tab}
+              onChange={setTab}
+              items={tabItems}
+              className="max-sm:justify-between max-sm:gap-0 max-sm:[&>button]:min-h-11 max-sm:[&>button]:shrink max-sm:[&>button]:px-1 max-sm:[&>button]:text-xs"
+            />
 
           {tab === 'qr' ? (
             <div className="mt-6 space-y-5">
@@ -918,7 +924,7 @@ export function QuickReviewPage() {
           ) : null}
           </div>
 
-          <div className="space-y-4 lg:sticky lg:top-6 lg:self-start">
+          <div className="space-y-4 xl:sticky xl:top-6 xl:self-start">
             <ReviewGuestPreview locationName={selected.name} locked={!unlocked} />
           </div>
         </div>

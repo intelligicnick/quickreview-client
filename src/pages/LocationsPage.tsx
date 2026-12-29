@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/PageHeader';
 import { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import { useLocationContext } from '../lib/location-context';
@@ -38,8 +39,7 @@ export function LocationsPage() {
 
   return (
     <div>
-      <h1 className="text-2xl font-extrabold tracking-tight">Locations</h1>
-      <p className="mt-1 text-sm text-muted">Every location belongs to a business you can access.</p>
+      <PageHeader breadcrumb="Account" title="Locations" description="View the locations for all your businesses." />
       {error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
       {loading ? <p className="mt-6 text-sm text-muted">Loading…</p> : rows.length === 0 ? (
         <div className="mt-6 rounded-2xl border border-dashed border-line bg-white p-8 text-center">

@@ -4,7 +4,7 @@ import { Link, useNavigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth';
 import { initialsFromName } from '../lib/initials';
 
-export function AppAccountMenu() {
+export function AppAccountMenu({ compact = false }: { compact?: boolean }) {
   const { user, signOut } = useAuth();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
@@ -39,6 +39,7 @@ export function AppAccountMenu() {
       <button
         type="button"
         onClick={() => setOpen((v) => !v)}
+        aria-label={`Account menu for ${user.name || user.email}`}
         aria-expanded={open}
         aria-haspopup="menu"
         className="inline-flex min-h-11 max-w-[14rem] items-center gap-2 rounded-[10px] border border-line bg-white px-2 py-1.5 text-left hover:bg-surface-2"
@@ -46,8 +47,8 @@ export function AppAccountMenu() {
         <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-blue-50 text-xs font-bold text-brand-dark">
           {initials}
         </span>
-        <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{user.name}</span>
-        <ChevronDown className="h-[18px] w-[18px] shrink-0 text-muted stroke-[1.8]" aria-hidden />
+        {!compact && <span className="min-w-0 flex-1 truncate text-sm font-semibold text-ink">{user.name}</span>}
+        {!compact && <ChevronDown className="h-[18px] w-[18px] shrink-0 text-muted stroke-[1.8]" aria-hidden />}
       </button>
       {open ? (
         <div
@@ -57,7 +58,7 @@ export function AppAccountMenu() {
           <Link
             role="menuitem"
             to="/app/settings"
-            className="flex min-h-10 items-center gap-2 px-3 text-sm font-medium text-ink hover:bg-surface-2"
+            className="flex min-h-11 items-center gap-2 px-3 text-sm font-medium text-ink hover:bg-surface-2"
             onClick={() => setOpen(false)}
           >
             <Settings className="h-[18px] w-[18px] stroke-[1.8] text-muted" aria-hidden />
@@ -66,7 +67,7 @@ export function AppAccountMenu() {
           <button
             type="button"
             role="menuitem"
-            className="flex w-full min-h-10 items-center gap-2 px-3 text-left text-sm font-medium text-ink hover:bg-surface-2"
+            className="flex w-full min-h-11 items-center gap-2 px-3 text-left text-sm font-medium text-ink hover:bg-surface-2"
             onClick={() => void logout()}
           >
             <LogOut className="h-[18px] w-[18px] stroke-[1.8] text-muted" aria-hidden />

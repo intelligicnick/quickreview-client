@@ -1,9 +1,10 @@
 import { useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router-dom';
 import { AuthCard, Field, inputClass } from '../components/AuthCard';
 import { api, ApiError } from '../lib/api';
 
 export function ForgotPasswordPage() {
+  const navigate = useNavigate();
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -31,16 +32,14 @@ export function ForgotPasswordPage() {
     return (
       <AuthCard
         title="Check your email"
-        subtitle="If that account exists, we sent a reset link. In local development the link is printed in the API console."
-        onSubmit={(event) => event.preventDefault()}
+        subtitle="If that account exists, we sent a reset link. Check your spam folder if it hasn’t arrived."
+        onSubmit={(event) => {
+          event.preventDefault();
+          navigate('/login', { replace: true });
+        }}
         submitLabel="Back to sign in"
-        footer={
-          <Link className="font-semibold text-brand" to="/login">
-            Return to sign in
-          </Link>
-        }
       >
-        <p className="text-sm text-muted">We never confirm whether an email is registered.</p>
+        {null}
       </AuthCard>
     );
   }
@@ -60,7 +59,7 @@ export function ForgotPasswordPage() {
       }
     >
       <Field label="Email">
-        <input className={inputClass} name="email" type="email" required />
+        <input className={inputClass} name="email" type="email" autoComplete="email" required />
       </Field>
     </AuthCard>
   );

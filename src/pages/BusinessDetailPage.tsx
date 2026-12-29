@@ -1,3 +1,4 @@
+import { PageHeader } from '../components/PageHeader';
 import { useEffect, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import { api, ApiError } from '../lib/api';
@@ -65,11 +66,11 @@ export function BusinessDetailPage() {
 
   return (
     <div>
-      <Link to="/app/businesses" className="text-sm font-semibold text-brand">
-        ← All businesses
-      </Link>
-      <h1 className="mt-3 text-2xl font-extrabold tracking-tight">{business.name}</h1>
-      <p className="mt-1 text-sm text-muted">{business.category || 'No category'}</p>
+      <PageHeader
+        breadcrumb={<Link to="/app/businesses" className="font-semibold text-brand">← All businesses</Link>}
+        title={business.name}
+        description={business.category || 'No category'}
+      />
       {error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
 
       <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_20rem]">

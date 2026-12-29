@@ -195,16 +195,15 @@ export function GoogleImportPanel({ onImported }: { onImported: () => void }) {
   const placesReady = status?.placesConfigured ?? false;
 
   return (
-    <div className="rounded-2xl border border-line bg-white p-5">
+    <div className="rounded-2xl border border-line bg-white p-4 sm:p-6">
       <div className="flex items-start gap-3">
-        <span className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
+        <span className="hidden h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 min-[380px]:inline-flex text-brand">
           <MapPin className="h-5 w-5" />
         </span>
         <div>
-          <h2 className="font-bold">Find your shop on Google</h2>
+          <h2 className="text-lg font-semibold leading-tight">Find your shop on Google</h2>
           <p className="mt-1 text-sm text-muted">
-            Search by business name and area — no Google account connect required. We pull public
-            listing details and your Google review link.
+            Search by name and area to import your listing and Google review link.
           </p>
         </div>
       </div>
@@ -227,7 +226,7 @@ export function GoogleImportPanel({ onImported }: { onImported: () => void }) {
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
               placeholder="e.g. Patel Jewellers, Panvel"
-              className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3 text-sm outline-none ring-brand/20 focus:border-brand focus:ring-4"
+              className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3 text-base sm:text-sm outline-none ring-brand/20 focus:border-brand focus:ring-4"
             />
             <button
               type="submit"
@@ -242,9 +241,8 @@ export function GoogleImportPanel({ onImported }: { onImported: () => void }) {
       ) : statusError ? (
         <p className="mt-4 text-sm text-red-700">{statusError}</p>
       ) : (
-        <p className="mt-4 text-sm text-red-700">
-          Place search is off on the server. Set <code className="text-xs">GOOGLE_MAPS_API_KEY</code>{' '}
-          (or <code className="text-xs">mock</code> for local demo) in the API <code className="text-xs">.env</code>.
+        <p role="status" className="mt-4 rounded-xl bg-paper px-4 py-3 text-sm text-body">
+          {status ? 'Google search is unavailable. Please try again later.' : 'Checking Google search availability…'}
         </p>
       )}
 

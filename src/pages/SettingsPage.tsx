@@ -63,20 +63,20 @@ export function SettingsPage() {
   }, [locations]);
 
   return (
-    <div className="space-y-4">
+    <div className="space-y-6 [overflow-wrap:anywhere]">
       <PageHeader
         breadcrumb="This location / Settings"
         title="Settings"
         description="Account, businesses, and product shortcuts for this location."
       />
 
-      <section className="rounded-2xl border border-line bg-white p-6">
-        <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Account</h2>
-        <div className="mt-4 flex flex-wrap items-start gap-4">
+      <section className="rounded-2xl border border-line bg-white p-4 sm:p-6">
+        <h2 className="text-lg font-semibold text-ink">Account</h2>
+        <div className="mt-4 flex flex-col items-start gap-4 sm:flex-row">
           <span className="flex h-14 w-14 items-center justify-center rounded-full bg-blue-50 text-lg font-bold text-brand-dark">
             {initials}
           </span>
-          <div className="min-w-0 flex-1">
+          <div className="w-full min-w-0 sm:flex-1">
             <dl className="grid gap-3 text-sm sm:grid-cols-2">
               <div>
                 <dt className="text-xs font-semibold uppercase tracking-[0.06em] text-muted">Name</dt>
@@ -100,7 +100,7 @@ export function SettingsPage() {
             </dl>
             <div className="mt-4 flex flex-wrap gap-2">
               <Button variant="secondary" size="sm" type="button" onClick={() => setProfileOpen(true)}>
-                Edit profile
+                View profile
               </Button>
             </div>
             {user?.isSuperAdmin ? (
@@ -120,8 +120,8 @@ export function SettingsPage() {
         </div>
       </section>
 
-      <section className="rounded-2xl border border-line bg-white p-6">
-        <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Businesses & locations</h2>
+      <section className="rounded-2xl border border-line bg-white p-4 sm:p-6">
+        <h2 className="text-lg font-semibold text-ink">Businesses & locations</h2>
         <p className="mt-2 text-sm text-muted">Products and billing are set up per location.</p>
         <Link
           to="/app/businesses"
@@ -192,8 +192,8 @@ export function SettingsPage() {
       </section>
 
       {selected ? (
-        <section className="rounded-2xl border border-line bg-white p-6">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">QuickCommerce</h2>
+        <section className="rounded-2xl border border-line bg-white p-4 sm:p-6">
+          <h2 className="text-lg font-semibold text-ink">QuickCommerce</h2>
           <div className="mt-4">
             <QuickCommerceCartSettings locationId={selected.id} compact />
           </div>
@@ -201,7 +201,7 @@ export function SettingsPage() {
       ) : null}
 
       <section>
-        <h2 className="mb-2 text-xs font-semibold uppercase tracking-[0.08em] text-muted">Product settings</h2>
+        <h2 className="mb-2 text-lg font-semibold text-ink">Product settings</h2>
         <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
           {PRODUCT_LINKS.map((row) => (
             <Link
@@ -247,7 +247,7 @@ export function SettingsPage() {
             aria-label="Close"
             onClick={() => setProfileOpen(false)}
           />
-          <div className="relative w-full max-w-md rounded-2xl border border-line bg-white p-6 shadow-xl">
+          <div className="relative w-full max-w-md rounded-2xl border border-line bg-white p-4 sm:p-6 shadow-xl">
             <h2 id="profile-dialog-title" className="font-display text-lg font-bold text-ink">
               Profile
             </h2>

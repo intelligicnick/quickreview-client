@@ -1,12 +1,13 @@
 import { useState, type FormEvent } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
-import { AuthCard, Field, inputClass } from '../components/AuthCard';
+import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { AuthCard, Field, inputClass, PasswordField } from '../components/AuthCard';
 import { api, ApiError } from '../lib/api';
 import { homePath, useAuth } from '../lib/auth';
 import type { PublicUser } from '../lib/types';
 
 export function LoginPage() {
   const navigate = useNavigate();
+  const { state } = useLocation();
   const { setSession } = useAuth();
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
@@ -26,7 +27,11 @@ export function LoginPage() {
         },
       });
       setSession(data.user, data.accessToken);
-      navigate(homePath(data.user), { replace: true });
+      const home = homePath(data.user);
+      const from = state?.from;
+      const resume = data.user.emailVerified && typeof from === 'string' &&
+        (from === home || from.startsWith(home + '/') || from.startsWith(home + '?') || from.startsWith(home + '#'));
+      navigate(resume ? from : home, { replace: true });
     } catch (err) {
       setError(
         err instanceof ApiError
@@ -43,36 +48,25 @@ export function LoginPage() {
   return (
     <AuthCard
       title="Welcome back"
-      subtitle="Sign in to QuickReview — reviews, menus, and CRM for local business."
+      subtitle="Sign in to your QuickReview workspace."
       onSubmit={onSubmit}
       submitLabel="Sign in"
       busy={busy}
       error={error}
       footer={
         <>
-          <Link className="font-semibold text-brand" to="/forgot-password">
-            Forgot password
-          </Link>
-          <span className="mx-2">·</span>
           New here?{' '}
-          <Link className="font-semibold text-brand" to="/register">
+          <Link className="whitespace-nowrap font-semibold text-brand" to="/register">
             Create an account
           </Link>
         </>
       }
     >
+      {state?.resetComplete && <p role="status" className="rounded-xl bg-green-50 p-3 text-sm text-green-700">Password updated. Sign in with your new password.</p>}
       <Field label="Email">
-        <input className={inputClass} name="email" type="email" autoComplete="email" required />
+        <input className={inputClass} name="email" type="email" autoComplete="username" placeholder="you@example.com" required />
       </Field>
-      <Field label="Password">
-        <input
-          className={inputClass}
-          name="password"
-          type="password"
-          autoComplete="current-password"
-          required
-        />
-      </Field>
+      <PasswordField current />
     </AuthCard>
   );
 }

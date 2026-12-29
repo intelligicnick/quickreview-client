@@ -22,15 +22,16 @@ export function LocationSwitcher({ variant = 'sidebar' }: { variant?: 'sidebar' 
     return (
       <Link
         to="/app/businesses"
-        className="inline-flex min-h-11 w-full items-center gap-2 rounded-[10px] border border-dashed border-line bg-white px-3 py-2 text-sm font-semibold text-brand hover:border-brand/40"
+        className="mx-3 mb-3 inline-flex min-h-11 items-center gap-2 rounded-[10px] border border-dashed border-line bg-white px-3 py-2 text-sm font-semibold text-brand hover:border-brand/40"
       >
         Add your first location
       </Link>
     );
   }
 
-  const locationCount =
-    selected ? locations.filter((l) => l.businessId === selected.businessId).length : locations.length;
+  const locationCount = selected
+    ? locations.filter((l) => l.businessId === selected.businessId).length
+    : locations.length;
   const displayName = selected?.businessName ?? selected?.name ?? 'Select location';
   const subline =
     locationCount > 1
@@ -43,12 +44,15 @@ export function LocationSwitcher({ variant = 'sidebar' }: { variant?: 'sidebar' 
     <div className={cn('relative w-full', variant === 'sidebar' ? 'px-3 pb-3' : '')}>
       <div
         className={cn(
-          'relative flex items-center gap-3 rounded-[10px] border border-line bg-white',
-          variant === 'sidebar' ? 'px-3 py-2.5' : 'px-2 py-2',
+          'relative flex items-center gap-3 focus-within:ring-2 focus-within:ring-brand rounded-[10px] border border-line bg-white',
+          variant === 'sidebar' ? 'px-3 py-2.5' : 'px-3 py-1.5',
         )}
       >
         <span
-          className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-bold text-brand-dark"
+          className={cn(
+            'flex shrink-0 items-center justify-center rounded-full bg-blue-50 text-sm font-bold text-brand-dark',
+            variant === 'sidebar' ? 'size-10' : 'size-8',
+          )}
           aria-hidden
         >
           {initialsFromName(displayName)}

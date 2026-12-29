@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { PageHeader } from '../components/PageHeader';
 import { Check } from 'lucide-react';
 import { api, ApiError } from '../lib/api';
 import {
@@ -46,7 +48,7 @@ function formatInr(amount: number): string {
 }
 
 export function SubscriptionPage() {
-  const { selected } = useLocationContext();
+  const { selected, loading } = useLocationContext();
   const [billing, setBilling] = useState<Billing | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -204,19 +206,33 @@ export function SubscriptionPage() {
   }
 
   if (!selected) {
-    return <p className="text-sm text-muted">Select a location in the sidebar to manage billing.</p>;
+    return (
+      <div className="space-y-6">
+        <PageHeader title="Plans & billing" breadcrumb="This location" />
+        <div className="rounded-2xl border border-dashed border-line bg-white p-6 text-center">
+          {loading ? <p role="status">Loading locations…</p> : (
+            <>
+              <p className="text-sm text-body">Add a location to see available plans and manage billing.</p>
+              <Link className="mt-4 inline-flex min-h-11 items-center rounded-xl bg-brand px-4 text-sm font-semibold text-white" to="/app/businesses">
+                Manage businesses
+              </Link>
+            </>
+          )}
+        </div>
+      </div>
+    );
   }
 
   return (
-    <div className="mx-auto max-w-lg space-y-6 pb-8">
+    <div className="mx-auto w-full max-w-lg space-y-6 pb-8 [overflow-wrap:anywhere]">
       <header className="text-center">
         <p className="text-sm font-semibold text-muted">
           {selected.businessName} — {selected.name}
         </p>
         {trialBanner ? (
-          <h1 className="mt-3 font-display text-xl font-bold tracking-tight text-ink">{trialBanner}</h1>
+          <h1 className="mt-2 font-display text-[26px] leading-tight sm:text-[30px] font-bold tracking-tight text-ink">{trialBanner}</h1>
         ) : (
-          <h1 className="mt-3 font-display text-xl font-bold tracking-tight text-ink">Plans & billing</h1>
+          <h1 className="mt-2 font-display text-[26px] leading-tight sm:text-[30px] font-bold tracking-tight text-ink">Plans & billing</h1>
         )}
         <p className="mt-2 text-sm text-muted">
           Tap the products you want to keep. Everything you set up stays as it is.

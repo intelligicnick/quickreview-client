@@ -30,22 +30,27 @@ type AttentionItem = {
 
 export function DashboardPage() {
   const { user } = useAuth();
-  const { selected, locations, loading, refresh } = useLocationContext();
+  const { selected, locations, loading, loadFailed, refresh } = useLocationContext();
+  const [attempt, setAttempt] = useState(0);
+  const [failed, setFailed] = useState(false);
   const [snapshot, setSnapshot] = useState<Awaited<ReturnType<typeof loadWorkspaceSnapshot>> | null>(null);
 
   useEffect(() => {
+    setSnapshot(null);
+    setFailed(false);
     if (!selected) {
-      setSnapshot(null);
       return;
     }
     let cancelled = false;
     void loadWorkspaceSnapshot(selected.id).then((data) => {
       if (!cancelled) setSnapshot(data);
+    }).catch(() => {
+      if (!cancelled) setFailed(true);
     });
     return () => {
       cancelled = true;
     };
-  }, [selected]);
+  }, [selected, attempt]);
 
   const review = snapshot?.review;
   const menu = snapshot?.menu;
@@ -120,9 +125,9 @@ export function DashboardPage() {
       Boolean(review?.reviewUnlocked) || Boolean(menu?.menuUnlocked) || Boolean(connect?.connectUnlocked);
     return [
       { done: hasGoogle, label: 'Connect Google review URL', href: `/app/businesses/${selected.businessId}` },
-      { done: hasMenu, label: 'Add products to QuickCommerce', href: '/app/quickcommerce' },
-      { done: hasCard, label: 'Fill your QuickConnect card', href: '/app/quickconnect' },
-      { done: hasQr, label: 'Print or order a QR standee', href: '/app/qr' },
+      { done: hasMenu, label: 'Activate QuickCommerce', href: '/app/quickcommerce' },
+      { done: hasCard, label: 'Activate QuickConnect', href: '/app/quickconnect' },
+      { done: hasQr, label: 'Activate a product for QR codes', href: '/app/qr' },
     ];
   }, [selected, snapshot, review, menu, connect]);
 
@@ -185,22 +190,28 @@ export function DashboardPage() {
   return (
     <div>
       <PageHeader
-        breadcrumb="Home / Dashboard"
+        breadcrumb="Home"
         title="Dashboard"
         description={
           selected
-            ? `${selected.name} — setup, alerts, and product status for this location.`
+            ? `${selected.name} — setup, alerts and product status.`
             : `Welcome${user?.name ? `, ${user.name}` : ''}. Add a shop to unlock reviews, menus, and QR codes.`
         }
       />
 
-      {!loading && locations.length === 0 ? (
+      {user?.emailVerified && !loading && !loadFailed && locations.length === 0 ? (
         <div className="mt-6">
           <GoogleImportPanel onImported={() => void refresh()} />
         </div>
       ) : null}
 
-      {selected && !snapshot ? (
+      {selected && (failed || (snapshot && (!billing || !review || !menu || !connect))) && (
+        <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+          Some location details couldn’t load.
+          <button className="min-h-11 font-semibold text-brand underline" onClick={() => setAttempt((n) => n + 1)}>Retry</button>
+        </div>
+      )}
+      {selected && !failed && !snapshot ? (
         <p className="mt-6 text-sm text-muted" role="status">
           Loading location insights…
         </p>
@@ -220,7 +231,7 @@ export function DashboardPage() {
 
       {selected && attention.length > 0 ? (
         <section className="mt-6">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-muted">Needs attention</h2>
+          <h2 className="text-lg font-semibold text-ink">Needs attention</h2>
           <ul className="mt-3 space-y-2">
             {attention.map((item) => (
               <li
@@ -243,9 +254,9 @@ export function DashboardPage() {
         </section>
       ) : null}
 
-      {selected && !setupComplete ? (
+      {selected && review && menu && connect && !setupComplete ? (
         <section className="mt-6 rounded-2xl border border-line bg-white p-4 sm:p-5">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-muted">Setup checklist</h2>
+          <h2 className="text-lg font-semibold text-ink">Setup checklist</h2>
           <ul className="mt-3 space-y-2">
             {setupSteps.map((step) => (
               <li key={step.label}>
@@ -270,13 +281,13 @@ export function DashboardPage() {
 
       {selected && review ? (
         <section className="mt-8">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-muted">Today at a glance</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
+          <h2 className="text-lg font-semibold text-ink">Review activity · All time</h2>
+          <div className="mt-3 grid gap-3 min-[360px]:grid-cols-2 xl:grid-cols-4">
             {[
               { label: 'Page views', value: review.stats.pageViews, hint: 'Guest opens on your review link' },
               { label: 'Star taps', value: review.stats.stars, hint: 'Guests who picked a rating' },
-              { label: 'Private feedback', value: review.stats.privateFeedback, hint: 'Low-rating messages in inbox' },
-              { label: 'Sent to Google', value: review.stats.googleOpens, hint: '4–5★ guests who opened Google' },
+              { label: 'Private feedback', value: review.stats.privateFeedback, hint: 'Messages sent privately' },
+              { label: 'Sent to Google', value: review.stats.googleOpens, hint: 'Guests who opened Google' },
             ].map((card) => (
               <StatTile key={card.label} label={card.label} value={card.value.toLocaleString('en-IN')} helper={card.hint} />
             ))}
@@ -284,46 +295,27 @@ export function DashboardPage() {
         </section>
       ) : null}
 
-      <section className="mt-8">
-        <h2 className="text-sm font-bold uppercase tracking-wide text-muted">Quick actions</h2>
-        <div className="mt-3 flex flex-wrap gap-2">
-          {selected ? (
-            <>
-              <QuickAction to={`${CRM_BASE}/quotations/new`} label="New quotation" />
-              <QuickAction to="/app/quickscan" label="Scan card" />
-              <QuickAction to="/app/quickdesign" label="Make poster" />
-              <QuickAction to="/app/quickreview" label="Share review link" />
-            </>
-          ) : (
-            <QuickAction to="/app/businesses" label="Add business" />
-          )}
-        </div>
-      </section>
+      {selected && (
+        <section className="mt-8">
+          <h2 className="text-lg font-semibold text-ink">Quick actions</h2>
+          <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
+            <QuickAction to={`${CRM_BASE}/quotations/new`} label="New quotation" />
+            <QuickAction to="/app/quickscan" label="Scan card" />
+            <QuickAction to="/app/quickdesign" label="Make poster" />
+            <QuickAction to="/app/quickreview" label="Share review link" />
+          </div>
+        </section>
+      )}
 
       {selected && productRows.length > 0 ? (
         <section className="mt-8">
-          <h2 className="text-sm font-bold uppercase tracking-wide text-muted">Products for this location</h2>
+          <h2 className="text-lg font-semibold text-ink">Products for this location</h2>
           <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
             {productRows.map((row) => (
               <ProductStatusCard key={row.title} {...row} />
             ))}
           </div>
         </section>
-      ) : null}
-
-      {!loading && locations.length === 0 ? (
-        <div className="mt-8 rounded-2xl border border-dashed border-line bg-white/70 p-6 text-center sm:p-8">
-          <p className="font-semibold">No shop yet</p>
-          <p className="mt-1 text-sm text-muted">
-            Import from Google Business Profile — then pick a location to manage products.
-          </p>
-          <Link
-            to="/app/businesses"
-            className="mt-4 inline-flex rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
-          >
-            Get started
-          </Link>
-        </div>
       ) : null}
     </div>
   );
@@ -333,7 +325,7 @@ function QuickAction({ to, label }: { to: string; label: string }) {
   return (
     <Link
       to={to}
-      className="inline-flex min-h-10 items-center rounded-xl border border-line bg-white px-3.5 text-sm font-semibold hover:border-brand/40"
+      className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-2 text-center text-sm font-semibold hover:border-brand/40 sm:px-3.5"
     >
       {label}
     </Link>

@@ -4,6 +4,7 @@ import {
   useContext,
   useEffect,
   useMemo,
+  useRef,
   useState,
   type ReactNode,
 } from 'react';
@@ -26,6 +27,7 @@ type LocationContextValue = {
   selected: LocationOption | null;
   setSelectedId: (id: string | null) => void;
   loading: boolean;
+  loadFailed: boolean;
   refresh: () => Promise<void>;
 };
 
@@ -41,10 +43,15 @@ export function LocationProvider({ children }: { children: ReactNode }) {
       return null;
     }
   });
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const sequence = useRef(0);
 
   const refresh = useCallback(async () => {
-    if (!user) {
+    const request = ++sequence.current;
+    setLoadFailed(false);
+    if (!user || !user.emailVerified) {
+      setLoading(false);
       setLocations([]);
       return;
     }
@@ -64,11 +71,11 @@ export function LocationProvider({ children }: { children: ReactNode }) {
         }),
       );
       const flat = lists.flat().sort((a, b) => a.name.localeCompare(b.name));
-      setLocations(flat);
+      if (request === sequence.current) setLocations(flat);
     } catch {
-      setLocations([]);
+      if (request === sequence.current) setLoadFailed(true);
     } finally {
-      setLoading(false);
+      if (request === sequence.current) setLoading(false);
     }
   }, [user]);
 
@@ -110,8 +117,8 @@ export function LocationProvider({ children }: { children: ReactNode }) {
   );
 
   const value = useMemo(
-    () => ({ locations, selected, setSelectedId, loading, refresh }),
-    [locations, selected, setSelectedId, loading, refresh],
+    () => ({ locations, selected, setSelectedId, loading, loadFailed, refresh }),
+    [locations, selected, setSelectedId, loading, loadFailed, refresh],
   );
 
   return <LocationContext.Provider value={value}>{children}</LocationContext.Provider>;

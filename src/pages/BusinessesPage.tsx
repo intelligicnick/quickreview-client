@@ -32,8 +32,9 @@ export function BusinessesPage() {
   return (
     <div className="space-y-6">
       <PageHeader
+        breadcrumb="Account"
         title="Businesses"
-        description="Import from Google Business Profile. Locations power Reviews, Menu, and Connect."
+        description="Manage the businesses and locations in your workspace."
       />
 
       <GoogleImportPanel
@@ -59,7 +60,7 @@ export function BusinessesPage() {
             <Link
               key={business.id}
               to={`/app/businesses/${business.id}`}
-              className="block rounded-2xl border border-line bg-white p-5 hover:border-brand/40"
+              className="block rounded-2xl border border-line bg-white p-4 [overflow-wrap:anywhere] sm:p-6 hover:border-brand/40"
             >
               <p className="font-semibold">{business.name}</p>
               <p className="mt-1 text-sm text-muted">{business.category || 'No category yet'}</p>

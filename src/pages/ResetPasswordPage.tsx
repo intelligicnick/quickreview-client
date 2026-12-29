@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { AuthCard, Field, inputClass } from '../components/AuthCard';
+import { AuthCard, PasswordField } from '../components/AuthCard';
 import { api, ApiError } from '../lib/api';
 
 export function ResetPasswordPage() {
@@ -24,7 +24,7 @@ export function ResetPasswordPage() {
           password: String(form.get('password') ?? ''),
         },
       });
-      navigate('/login', { replace: true });
+      navigate('/login', { replace: true, state: { resetComplete: true } });
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not reset password');
     } finally {
@@ -37,15 +37,13 @@ export function ResetPasswordPage() {
       <AuthCard
         title="Reset link missing"
         subtitle="Open the link from your email, or request a new one."
-        onSubmit={(event) => event.preventDefault()}
+        onSubmit={(event) => {
+          event.preventDefault();
+          navigate('/forgot-password', { replace: true });
+        }}
         submitLabel="Request a new link"
-        footer={
-          <Link className="font-semibold text-brand" to="/forgot-password">
-            Forgot password
-          </Link>
-        }
       >
-        <p className="text-sm text-muted">No token was found in the URL.</p>
+        {null}
       </AuthCard>
     );
   }
@@ -53,7 +51,7 @@ export function ResetPasswordPage() {
   return (
     <AuthCard
       title="Set a new password"
-      subtitle="Choose a password with at least 8 characters, including a letter and a number."
+      subtitle="Choose a new password for your QuickReview account."
       onSubmit={onSubmit}
       submitLabel="Update password"
       busy={busy}
@@ -64,16 +62,7 @@ export function ResetPasswordPage() {
         </Link>
       }
     >
-      <Field label="New password">
-        <input
-          className={inputClass}
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={8}
-        />
-      </Field>
+      <PasswordField />
     </AuthCard>
   );
 }

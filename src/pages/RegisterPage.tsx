@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { AuthCard, Field, inputClass } from '../components/AuthCard';
+import { AuthCard, Field, inputClass, PasswordField } from '../components/AuthCard';
 import { api, ApiError } from '../lib/api';
 import { normalizeIndianPhoneInput } from '../lib/format-phone';
 import { useAuth } from '../lib/auth';
@@ -39,8 +39,8 @@ export function RegisterPage() {
 
   return (
     <AuthCard
-      title="Create your QuickReview account"
-      subtitle="Create your account, then set up QuickReview in under 2 minutes."
+      title="Create your account"
+      subtitle="We’ll email you a link to verify your account."
       onSubmit={onSubmit}
       submitLabel="Create account"
       busy={busy}
@@ -76,18 +76,8 @@ export function RegisterPage() {
       <Field label="Email">
         <input className={inputClass} name="email" type="email" autoComplete="email" required />
       </Field>
-      <Field label="Password">
-        <input
-          className={inputClass}
-          name="password"
-          type="password"
-          autoComplete="new-password"
-          required
-          minLength={8}
-        />
-      </Field>
-      <p className="text-xs text-muted">At least 8 characters, including a letter and a number.</p>
-      <p className="text-xs text-muted">
+      <PasswordField />
+      <p className="text-xs leading-5 text-body">
         By creating an account you agree to our{' '}
         <Link className="font-semibold text-brand" to="/terms">
           Terms
