@@ -370,7 +370,7 @@ export function QuickReviewPage() {
       <PageHeader
         breadcrumb="Get customers / QuickReview"
         title="QuickReview"
-        description="Happy guests (4–5★) get an AI-drafted Google review. Unhappy guests (1–3★) reach your private inbox instead."
+        description="Guests can review you on Google or send private feedback at any rating."
         status={unlocked ? { variant: 'live' } : undefined}
         actions={
           summary && tab === 'stats' ? (
@@ -500,7 +500,7 @@ export function QuickReviewPage() {
                           <MapPin className="h-4 w-4 text-muted" aria-hidden />
                           <h2 className="font-bold">Google review link</h2>
                         </div>
-                        <p className="mt-0.5 text-sm text-muted">Where 4–5★ guests are sent to post</p>
+                        <p className="mt-0.5 text-sm text-muted">Where guests can post a public review</p>
                       </div>
                       {summary.googleReviewUrl ? <StatusPill variant="connected" /> : null}
                     </div>
@@ -543,20 +543,20 @@ export function QuickReviewPage() {
                   </article>
 
                   <section>
-                    <h2 className="font-bold">How guests are routed</h2>
+                    <h2 className="font-bold">How guests share feedback</h2>
                     <div className="mt-3 grid gap-3 sm:grid-cols-2">
                       <div className="rounded-2xl border border-line bg-white p-4">
-                        <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-orange text-sm font-bold">1–3</span>
+                        <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-amber-50 text-orange text-sm font-bold">1–5</span>
                         <p className="mt-2 font-bold text-ink">Private → Inbox</p>
                         <p className="mt-1 text-sm text-muted">
-                          Guest writes what went wrong. It lands in your Inbox — never on Google.
+                          Guests can send a message directly to your inbox.
                         </p>
                       </div>
                       <div className="rounded-2xl border border-line bg-white p-4">
-                        <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-brand text-sm font-bold">4–5</span>
+                        <span className="inline-flex h-9 w-9 items-center justify-center rounded-lg bg-blue-50 text-brand text-sm font-bold">1–5</span>
                         <p className="mt-2 font-bold text-ink">Public → Google</p>
                         <p className="mt-1 text-sm text-muted">
-                          Guest answers questions, AI drafts the review, guest edits and posts on Google.
+                          Guests post on Google. At 4–5 stars they can also edit an AI draft.
                         </p>
                       </div>
                     </div>
@@ -604,7 +604,7 @@ export function QuickReviewPage() {
                     value: privateFeedback,
                     hint: (
                       <>
-                        Kept off Google ·{' '}
+                        In your inbox ·{' '}
                         <button type="button" className="font-semibold text-brand" onClick={() => setTab('inbox')}>
                           read it →
                         </button>
@@ -635,13 +635,13 @@ export function QuickReviewPage() {
                   {[
                     { label: 'Opened review page', value: pageViews, pct: 100, bar: 'bg-ink' },
                     {
-                      label: 'Went to Google (4–5★)',
+                      label: 'Went to Google',
                       value: googleOpens,
                       pct: pageViews > 0 ? (googleOpens / pageViews) * 100 : 0,
                       bar: 'bg-brand',
                     },
                     {
-                      label: 'Private feedback (1–3★)',
+                      label: 'Private feedback',
                       value: privateFeedback,
                       pct: pageViews > 0 ? (privateFeedback / pageViews) * 100 : 0,
                       bar: 'bg-orange',
@@ -689,7 +689,7 @@ export function QuickReviewPage() {
                 <div>
                   <h2 className="font-bold">Private feedback</h2>
                   <p className="text-sm text-muted">
-                    Low ratings that stayed off Google. Reach out, fix it, then mark it resolved.
+                    Messages guests chose to share privately with your business.
                   </p>
                 </div>
                 <Segmented
@@ -762,7 +762,7 @@ export function QuickReviewPage() {
                   <button type="button" className="font-semibold underline" onClick={() => setTab('settings')}>
                     AI settings
                   </button>{' '}
-                  so you can call unhappy guests back.
+                  so you can call guests back.
                 </p>
               ) : null}
             </div>
@@ -771,7 +771,7 @@ export function QuickReviewPage() {
           {tab === 'settings' && unlocked ? (
             <div className="relative mt-6">
               <section className="rounded-2xl border border-line bg-white p-5">
-                <h2 className="font-bold">Questions for happy guests (4–5★)</h2>
+                <h2 className="font-bold">Review draft questions (4–5★)</h2>
                 <ul className="mt-4 space-y-3">
                   {questions.map((q, index) => (
                     <li key={index} className="flex gap-2">
@@ -894,7 +894,7 @@ export function QuickReviewPage() {
               </section>
 
               <section className="mt-5 rounded-2xl border border-line bg-white p-5">
-                <h2 className="font-bold text-ink">Unhappy guests (1–3★)</h2>
+                <h2 className="font-bold text-ink">Private feedback</h2>
                 <div className="mt-3">
                   <Switch
                     id="ask-unhappy-phone"

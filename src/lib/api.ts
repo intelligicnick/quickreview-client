@@ -29,6 +29,7 @@ type RequestOptions = {
   body?: unknown;
   auth?: boolean;
   retry?: boolean;
+  keepalive?: boolean;
 };
 
 export async function api<T>(path: string, options: RequestOptions = {}): Promise<T> {
@@ -39,6 +40,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
 
   const response = await fetch(`${BASE}${path}`, {
     method,
+    keepalive: options.keepalive,
     headers,
     credentials: 'include',
     body: body !== undefined ? JSON.stringify(body) : undefined,
