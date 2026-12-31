@@ -1,154 +1,118 @@
 import { useMemo, useState } from 'react';
-import { ChevronRight, MessageCircle, Phone } from 'lucide-react';
+import { Check, ChevronRight, Plus, Search, SearchX, SlidersHorizontal, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { CrmAvatar } from '../../components/crm/CrmAvatar';
-import { EmptyState } from '../../components/crm/EmptyState';
-import { Segmented } from '../../components/ui/Segmented';
-import { formatIndianPhone } from '../../lib/format-phone';
-import { formatShortDate } from '../../lib/crm/format';
-import { DEAL_STAGE_LABELS } from '../../lib/crm/terminology';
-import { telHref, whatsAppHref } from '../../lib/crm/whatsapp';
-import { useCrmCreateDrawer } from '../../components/crm/CrmCreateDrawer';
-import { crmPath } from '../../lib/crm/paths';
+import { useCrmActions } from '../../components/crm/CrmActions';
+import { CrmTabPage } from '../../components/crm/CrmSubpage';
+import { ContactIcons, CrmList, CrmTable, CustomerCell, iconLinkClass, StagePill, usePaged } from '../../components/crm/CrmUi';
+import { Button, Dialog, EmptyState, Field, IconButton, ListRow, Segmented, useIsMobile } from '../../components/ui';
 import { useCrm } from '../../lib/crm/context';
-import type { DealStage } from '../../lib/crm/types';
+import { formatInr, formatNearDate, pendingAmount } from '../../lib/crm/format';
+import { customerPath } from '../../lib/crm/paths';
+import { DEAL_STAGE_LABELS, DEAL_STAGES } from '../../lib/crm/terminology';
+import type { DealStage, FollowUp } from '../../lib/crm/types';
+import { joinParts, openFollowUps } from '../../lib/crm/view';
+import { formatIndianPhone } from '../../lib/format-phone';
+import { initialsFromName } from '../../lib/initials';
 
-type StageFilter = 'all' | DealStage;
-
-const ROW =
-  'gap-3 border-b border-line px-4 py-3 text-sm last:border-b-0 sm:grid sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem_6.5rem_6rem_auto] sm:items-center';
+type Filter = 'all' | DealStage;
 
 export function CrmCustomersPage() {
-  const { openCustomer } = useCrmCreateDrawer();
-  const { state, logCall } = useCrm();
+  const { state } = useCrm();
+  const { openCustomer } = useCrmActions();
+  const mobile = useIsMobile();
   const [q, setQ] = useState('');
-  const [stage, setStage] = useState<StageFilter>('all');
+  const [stage, setStage] = useState<Filter>('all');
+  const [filtering, setFiltering] = useState(false);
 
-  const nextByCustomer = useMemo(() => {
-    const map = new Map<string, (typeof state.followUps)[0]>();
-    for (const fu of state.followUps) {
-      if (fu.completedAt) continue;
-      const prev = map.get(fu.customerId);
-      if (!prev || new Date(fu.dueAt) < new Date(prev.dueAt)) map.set(fu.customerId, fu);
-    }
-    return map;
-  }, [state.followUps]);
+  const { next, due, counts } = useMemo(() => {
+    const next = new Map<string, FollowUp>();
+    for (const f of openFollowUps(state)) if (!next.has(f.customerId)) next.set(f.customerId, f);
+    const due = new Map<string, number>();
+    for (const s of state.sales) due.set(s.customerId, (due.get(s.customerId) ?? 0) + pendingAmount(s));
+    const counts: Partial<Record<DealStage, number>> = {};
+    for (const c of state.customers) counts[c.status] = (counts[c.status] ?? 0) + 1;
+    return { next, due, counts };
+  }, [state]);
 
-  const stageCounts = useMemo(() => {
-    const counts: Record<DealStage, number> = {
-      new: 0,
-      interested: 0,
-      quotation: 0,
-      negotiation: 0,
-      won: 0,
-      lost: 0,
-    };
-    for (const c of state.customers) counts[c.status] += 1;
-    return counts;
-  }, [state.customers]);
+  const needle = q.trim().toLowerCase();
+  const digits = needle.replace(/\D/g, '');
+  const filtered = state.customers.filter((c) => (stage === 'all' || c.status === stage) && (
+    [c.name, c.company, c.mobile].join(' ').toLowerCase().includes(needle)
+    || (digits.length >= 3 && /^[\d\s+-]+$/.test(needle) && formatIndianPhone(c.mobile).replace(/\D/g, '').includes(digits))
+  ));
+  const { visible, more } = usePaged(filtered);
 
-  const filtered = state.customers.filter((c) => {
-    if (stage !== 'all' && c.status !== stage) return false;
-    const blob = [c.name, c.company, c.mobile].join(' ').toLowerCase();
-    return blob.includes(q.trim().toLowerCase());
-  });
-
-  const stageOptions: { id: StageFilter; label: string }[] = [
-    { id: 'all', label: `All · ${state.customers.length}` },
-    ...(['new', 'interested', 'quotation', 'negotiation', 'won', 'lost'] as DealStage[]).map((id) => ({
-      id,
-      label: `${DEAL_STAGE_LABELS[id]} · ${stageCounts[id]}`,
-    })),
+  const options: { id: Filter; label: string }[] = [
+    { id: 'all', label: `All ${state.customers.length}` },
+    ...DEAL_STAGES.map((id) => ({ id, label: `${DEAL_STAGE_LABELS[id]} ${counts[id] ?? 0}` })),
   ];
+  const search = (
+    <Field label="Search customers" hideLabel type="search" prefix={<Search />} placeholder={mobile ? "Search customers" : "Search name, company or phone"}
+      className="flex-[1_1_240px]" inputClassName="md:min-h-9!" value={q} onChange={(e) => setQ(e.target.value)} />
+  );
+
+  const empty = state.customers.length === 0
+    ? <EmptyState icon={<Users />} title="No customers yet" description="Add your first customer to start sending quotations."
+        action={<Button variant="secondary" onClick={openCustomer}>Add customer</Button>} />
+    : filtered.length === 0
+      ? <EmptyState icon={<SearchX />} title="No customers match" description="Try another name or choose a different stage."
+          action={<Button variant="secondary" onClick={() => { setQ(''); setStage('all'); }}>Clear filters</Button>} />
+      : undefined;
 
   return (
-    <div className="space-y-4">
-      <input
-        className="field w-full"
-        placeholder="Search name, company, phone…"
-        value={q}
-        onChange={(e) => setQ(e.target.value)}
-      />
-      <Segmented
-        className="flex w-full"
-        aria-label="Customer stage"
-        value={stage}
-        onChange={setStage}
-        options={stageOptions}
-      />
-
-      {filtered.length === 0 ? (
-        <EmptyState
-          title="No customers in this view"
-          description="Add your first customer or change the stage filter."
-          action={
-            <button type="button" onClick={openCustomer} className="btn-gradient w-full">
-              Add customer
-            </button>
-          }
-        />
-      ) : (
-        <div className="overflow-x-auto rounded-2xl border border-line bg-white">
-          <div className="hidden min-w-[720px] gap-3 border-b border-line bg-surface-2 px-4 py-2 text-xs font-semibold uppercase tracking-wide text-muted sm:grid sm:grid-cols-[minmax(0,1.4fr)_minmax(0,1fr)_7rem_6.5rem_6rem_auto]">
-            <span>Customer</span>
-            <span>Company</span>
-            <span>Phone</span>
-            <span>Stage</span>
-            <span>Next follow-up</span>
-            <span className="text-right">Actions</span>
+    <CrmTabPage title="Customers" mobileActions={<IconButton variant="ghost" aria-label="Add customer" onClick={openCustomer}><Plus aria-hidden /></IconButton>}>
+      <CrmTable label="Customers" empty={empty}
+        toolbar={!state.customers.length ? undefined : mobile ? (
+          <div className="flex gap-2">
+            {search}
+            <Button variant="secondary" onClick={() => setFiltering(true)}>
+              <SlidersHorizontal aria-hidden />{stage === 'all' ? 'Stage' : DEAL_STAGE_LABELS[stage]}
+            </Button>
           </div>
-          <ul className="min-w-[720px]">
-            {filtered.map((customer) => {
-              const next = nextByCustomer.get(customer.id);
-              return (
-                <li key={customer.id} className={ROW}>
-                  <div className="flex min-w-0 items-center gap-2">
-                    <CrmAvatar name={customer.name} className="!h-8 !w-8 text-xs" />
-                    <Link
-                      to={crmPath(`customers/${customer.id}`)}
-                      className="truncate font-semibold text-ink hover:text-brand"
-                    >
-                      {customer.name}
-                    </Link>
-                  </div>
-                  <p className="truncate text-muted">{customer.company || '—'}</p>
-                  <p className="text-sm tabular-nums text-muted">{formatIndianPhone(customer.mobile)}</p>
-                  <span className="inline-flex w-fit rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-semibold text-brand-dark">
-                    {DEAL_STAGE_LABELS[customer.status]}
-                  </span>
-                  <p className="text-xs text-muted">{next ? formatShortDate(next.dueAt) : '—'}</p>
-                  <div className="flex justify-start gap-1 sm:justify-end">
-                    <a
-                      href={telHref(customer.mobile)}
-                      onClick={() => logCall(customer.id)}
-                      aria-label={`Call ${customer.name}`}
-                      className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] hover:bg-line-soft"
-                    >
-                      <Phone className="h-[18px] w-[18px] stroke-[1.8] text-brand" aria-hidden />
-                    </a>
-                    <a
-                      href={whatsAppHref(customer.mobile, `Hi ${customer.name}`)}
-                      target="_blank"
-                      rel="noreferrer"
-                      aria-label={`WhatsApp ${customer.name}`}
-                      className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] hover:bg-line-soft"
-                    >
-                      <MessageCircle className="h-[18px] w-[18px] stroke-[1.8] text-green-700" aria-hidden />
-                    </a>
-                    <Link
-                      to={crmPath(`customers/${customer.id}`)}
-                      aria-label={`Open ${customer.name}`}
-                      className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] hover:bg-line-soft"
-                    >
-                      <ChevronRight className="h-[18px] w-[18px] stroke-[1.8]" aria-hidden />
-                    </Link>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      )}
-    </div>
+        ) : <>{search}<Segmented aria-label="Customer stage" value={stage} onChange={setStage} options={options} /></>}
+        columns={[{ label: 'Customer', width: '22%' }, { label: 'Phone', width: '18%' }, { label: 'Stage', width: '13%' },
+          { label: 'Next follow-up', width: '17%' }, { label: 'Due', width: '12%', right: true }, { label: 'Actions', width: '18%', right: true }]}
+        rows={visible.map((c) => {
+          const f = next.get(c.id);
+          const owed = due.get(c.id) ?? 0;
+          return (
+            <tr key={c.id}>
+              <td><CustomerCell customer={c} /></td>
+              <td className="whitespace-nowrap">{formatIndianPhone(c.mobile)}</td>
+              <td><StagePill stage={c.status} /></td>
+              <td>{f ? formatNearDate(f.dueAt) : '—'}</td>
+              <td className="text-right">{owed > 0 ? formatInr(owed) : '—'}</td>
+              <td>
+                <div className="flex items-center justify-end gap-1.5">
+                  <ContactIcons customer={c} message={`Hi ${c.name}`} bordered />
+                  <Link to={customerPath(c.id)} aria-label={`Open ${c.name}`} title="Open" className={iconLinkClass}><ChevronRight size={16} aria-hidden /></Link>
+                </div>
+              </td>
+            </tr>
+          );
+        })}
+        mobileRows={visible.map((c) => {
+          const owed = due.get(c.id) ?? 0;
+          return (
+            <ListRow key={c.id} to={customerPath(c.id)} leading={initialsFromName(c.name)} title={c.name}
+              subtitle={joinParts([c.company || formatIndianPhone(c.mobile), owed > 0 && `${formatInr(owed)} due`])}
+              trailing={<StagePill stage={c.status} />} />
+          );
+        })}
+      />
+      {more}
+      <Dialog open={filtering} onClose={() => setFiltering(false)} title="Filter by stage">
+        <CrmList>
+          {options.map((o) => (
+            <li key={o.id}>
+              <button type="button" aria-pressed={o.id === stage} onClick={() => { setStage(o.id); setFiltering(false); }}
+                className="flex min-h-12 w-full items-center justify-between text-left font-medium aria-pressed:text-brand-dark">
+                {o.label}{o.id === stage && <Check size={18} aria-hidden />}
+              </button>
+            </li>
+          ))}
+        </CrmList>
+      </Dialog>
+    </CrmTabPage>
   );
 }

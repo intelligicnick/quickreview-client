@@ -1,72 +1,53 @@
-import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useState } from 'react';
+import { Building2 } from 'lucide-react';
 import { GoogleImportPanel } from '../components/GoogleImportPanel';
-import { PageHeader } from '../components/PageHeader';
+import { SubpageHeader } from '../components/settings/shared';
+import { EmptyState, ErrorState, ListRow, LoadingState, Panel } from '../components/ui';
 import { api, ApiError } from '../lib/api';
+import { initialsFromName } from '../lib/initials';
 import { useLocationContext } from '../lib/location-context';
 import type { Business } from '../lib/types';
 
 export function BusinessesPage() {
   const { refresh: refreshLocations } = useLocationContext();
-  const [businesses, setBusinesses] = useState<Business[]>([]);
+  const [businesses, setBusinesses] = useState<Business[] | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [loading, setLoading] = useState(true);
 
-  async function load() {
-    setLoading(true);
+  const load = useCallback(async () => {
+    setError(null);
     try {
-      const data = await api<Business[]>('/api/businesses');
-      setBusinesses(data);
-      setError(null);
+      setBusinesses(await api<Business[]>('/api/businesses'));
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not load businesses');
-    } finally {
-      setLoading(false);
     }
-  }
-
-  useEffect(() => {
-    void load();
   }, []);
 
-  return (
-    <div className="space-y-6">
-      <PageHeader
-        breadcrumb="Account"
-        title="Businesses"
-        description="Manage the businesses and locations in your workspace."
-      />
+  useEffect(() => { void load(); }, [load]);
 
-      <GoogleImportPanel
-        onImported={() => {
-          void load();
-          void refreshLocations();
-        }}
-      />
-
-      <div>
-        {error ? (
-          <p className="mb-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>
-        ) : null}
-        {loading ? <p className="text-sm text-muted">Loading…</p> : null}
-        {!loading && businesses.length === 0 ? (
-          <div className="rounded-2xl border border-dashed border-line bg-white p-8 text-center">
-            <p className="font-semibold">No businesses yet</p>
-            <p className="mt-1 text-sm text-muted">Import your shop from Google above to get started.</p>
-          </div>
-        ) : null}
-        <div className="space-y-3">
+  const importer = (
+    <GoogleImportPanel onImported={() => { void load(); void refreshLocations(); }} />
+  );
+  const list = error ? <Panel flush><ErrorState title="Businesses didn’t load" description={error} onRetry={() => void load()} /></Panel>
+    : !businesses ? <Panel flush><LoadingState label="Loading businesses" /></Panel>
+    : businesses.length === 0 ? <EmptyState icon={<Building2 />} title="No businesses yet" description="Import your shop from Google to get started." />
+    : (
+      <Panel flush title="Your businesses">
+        <ul className="divide-y divide-line">
           {businesses.map((business) => (
-            <Link
-              key={business.id}
-              to={`/app/businesses/${business.id}`}
-              className="block rounded-2xl border border-line bg-white p-4 [overflow-wrap:anywhere] sm:p-6 hover:border-brand/40"
-            >
-              <p className="font-semibold">{business.name}</p>
-              <p className="mt-1 text-sm text-muted">{business.category || 'No category yet'}</p>
-            </Link>
+            <ListRow key={business.id} to={`/app/businesses/${business.id}`} leading={initialsFromName(business.name)}
+              title={business.name} subtitle={business.category || 'No category yet'} />
           ))}
-        </div>
+        </ul>
+      </Panel>
+    );
+
+  return (
+    <div>
+      <SubpageHeader back="/app/settings?tab=business" backLabel="Settings" title="Businesses"
+        description="Manage the businesses and locations in your workspace." />
+      <div className="flex flex-wrap items-start gap-4 md:gap-6">
+        <div className="min-w-0 flex-[1_1_420px]">{importer}</div>
+        <div className="min-w-0 flex-[1_1_360px]">{list}</div>
       </div>
     </div>
   );

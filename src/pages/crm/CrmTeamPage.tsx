@@ -1,14 +1,12 @@
-import { EmptyState } from '../../components/crm/EmptyState';
-import { CrmSubpage } from '../../components/crm/CrmSubpage';
-import { crmPath } from '../../lib/crm/paths';
+import { UsersRound } from 'lucide-react';
+import { CrmMoreSubpage } from '../../components/crm/CrmSubpage';
+import { EmptyState } from '../../components/ui';
 
 export function CrmTeamPage() {
   return (
-    <CrmSubpage backTo={crmPath('more')} backLabel="More" title="Team">
-      <EmptyState
-        title="Team invites coming soon"
-        description="Invite team members to share customers and follow-ups. We will notify you when it is ready."
-      />
-    </CrmSubpage>
+    <CrmMoreSubpage title="Team">
+      <EmptyState icon={<UsersRound />} title="Team invites are coming soon"
+        description="You’ll be able to invite team members to share customers and follow-ups." />
+    </CrmMoreSubpage>
   );
 }

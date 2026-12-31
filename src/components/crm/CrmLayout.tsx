@@ -1,44 +1,34 @@
-import { Search } from 'lucide-react';
-import { useEffect, useState } from 'react';
-import { Link, Outlet, useLocation } from 'react-router-dom';
-import { CrmProvider } from '../../lib/crm/context';
-import { crmPath } from '../../lib/crm/paths';
-import { CrmSubscriptionGate } from './CrmSubscriptionGate';
-import { BottomNav } from './BottomNav';
-import { CrmChrome } from './CrmChrome';
-import { CrmCreateDrawerProvider } from './CrmCreateDrawer';
-import { QuickAddFab, QuickAddSheet } from './QuickAddSheet';
+import { Suspense, useEffect } from 'react';
+import { Outlet, useLocation } from 'react-router-dom';
+import { CrmProvider, useCrm } from '../../lib/crm/context';
+import { LoadingState, useIsMobile } from '../ui';
+import { CrmActionsProvider } from './CrmActions';
+import { CrmChrome, crmSegment } from './CrmChrome';
+import { CrmLoadError, CrmLoading, CrmSubscriptionGate } from './CrmSubscriptionGate';
+import { DocView } from './DocView';
+import './crm.css';
 
 function CrmLayoutInner() {
-  const location = useLocation();
-  const [quickAdd, setQuickAdd] = useState(false);
-  const onOnboarding = location.pathname.includes('/onboarding');
-  const onSearch = location.pathname.endsWith('/search');
+  const { pathname, search } = useLocation();
+  const { state, ready, loadFailed, reload } = useCrm();
+  const mobile = useIsMobile();
+  const segment = crmSegment(pathname);
+  const docId = new URLSearchParams(search).get('doc');
 
-  useEffect(() => {
-    setQuickAdd(false);
-  }, [location.pathname]);
+  useEffect(() => { window.scrollTo(0, 0); }, [pathname]);
 
+  if (!ready) return <CrmLoading />;
+  const onboarded = Boolean(state.profile?.onboardedAt);
+  if (loadFailed && !onboarded) return <CrmLoadError onRetry={reload} />;
+
+  const standalone = segment === 'onboarding' || segment === 'search' || segment.includes('/');
+  const doc = onboarded && docId && (!standalone || /^customers\/(?!new$)[^/]+$/.test(segment)) ? <DocView id={docId} /> : null;
+  if (doc && mobile) return doc;
   return (
-    <div className="crm-shell w-full min-w-0 overflow-x-hidden pb-[calc(9rem+env(safe-area-inset-bottom))] lg:pb-0">
-      {!onOnboarding && !onSearch ? (
-        <Link
-          to={crmPath('search')}
-          className="mb-4 flex min-h-11 w-full items-center gap-2 rounded-xl border border-line bg-white px-4 text-sm text-muted active:bg-paper"
-        >
-          <Search className="h-4 w-4 shrink-0" />
-          Search customers, sales, quotes…
-        </Link>
-      ) : null}
-      {!onOnboarding ? <CrmChrome /> : null}
-      <Outlet />
-      {!onOnboarding ? (
-        <>
-          {!onSearch ? <QuickAddFab onOpen={() => setQuickAdd(true)} /> : null}
-          <QuickAddSheet open={quickAdd} onClose={() => setQuickAdd(false)} />
-          <BottomNav />
-        </>
-      ) : null}
+    <div className="min-w-0 md:flex md:flex-col md:gap-6">
+      {!mobile && onboarded && !standalone && <CrmChrome />}
+      <Suspense fallback={<LoadingState label="Loading" />}><Outlet /></Suspense>
+      {doc}
     </div>
   );
 }
@@ -47,9 +37,9 @@ export function CrmLayout() {
   return (
     <CrmProvider>
       <CrmSubscriptionGate>
-        <CrmCreateDrawerProvider>
+        <CrmActionsProvider>
           <CrmLayoutInner />
-        </CrmCreateDrawerProvider>
+        </CrmActionsProvider>
       </CrmSubscriptionGate>
     </CrmProvider>
   );

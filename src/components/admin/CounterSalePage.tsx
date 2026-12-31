@@ -61,7 +61,7 @@ export interface CounterSalePageProps {
 
 const SERVICE_LABEL: Record<Service, string> = {
   quickreview: 'QuickReview',
-  quickcommerce: 'QuickCommerce',
+  quickcommerce: 'QuickPick',
 };
 
 export function parseQrInput(raw: string): string {
@@ -77,7 +77,7 @@ const iconBtnCls =
   'flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] border border-slate-300 bg-white text-slate-700 hover:bg-slate-50';
 
 const agentActionBtnCls =
-  'flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border bg-white px-2 text-[11px] font-semibold leading-none hover:bg-slate-50';
+  'flex min-h-11 shrink-0 items-center gap-1 whitespace-nowrap rounded-lg border bg-white px-2 text-xs font-semibold leading-none hover:bg-slate-50';
 
 export function CounterSalePage(props: CounterSalePageProps) {
   const activeAgents = props.agents.filter((a) => a.status === 'active').length;
@@ -365,6 +365,7 @@ function AgentsCard({
   const [pin, setPin] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [toggling, setToggling] = useState(false);
   const [loginAsBusyId, setLoginAsBusyId] = useState<string | null>(null);
   const [pinEditId, setPinEditId] = useState<string | null>(null);
   const [pinEditValue, setPinEditValue] = useState('');
@@ -401,7 +402,7 @@ function AgentsCard({
         desc="Agents sign in to the counter-sale app with a username and 5-digit PIN."
       />
 
-      <form onSubmit={submit} className="grid grid-cols-[1.4fr_1fr] gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
+      <form onSubmit={submit} className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-1 xl:grid-cols-2 gap-3 rounded-xl border border-slate-100 bg-slate-50 p-4">
         <div className="flex flex-col gap-1.5">
           <label htmlFor="u" className="text-[13px] font-semibold">
             Username
@@ -426,7 +427,7 @@ function AgentsCard({
               maxLength={COUNTER_SALE_PIN_LENGTH}
               value={pin}
               onChange={(e) => setPin(normalizeCounterSalePin(e.target.value))}
-              placeholder="••••••••"
+              placeholder="•••••"
               className={`${inputCls} px-3 font-mono tracking-[0.2em]`}
             />
             <button
@@ -467,11 +468,11 @@ function AgentsCard({
           const editingPin = pinEditId === a.id;
           return (
             <div key={a.id} className="border-b border-slate-100 px-1 py-3.5">
-              <div className="flex min-w-0 items-center gap-2">
+              <div className="flex min-w-0 flex-wrap items-center gap-2">
                 <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-indigo-100 text-sm font-bold text-blue-900">
                   {a.username.charAt(0).toUpperCase()}
                 </div>
-                <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                <div className="flex min-w-24 flex-1 flex-col gap-0.5">
                   <span className="truncate font-mono text-sm font-medium">{a.username}</span>
                   <span
                     className={`inline-flex items-center gap-1.5 text-xs font-semibold ${active ? 'text-green-800' : 'text-slate-500'}`}
@@ -483,14 +484,17 @@ function AgentsCard({
                     {active ? 'Active' : 'Disabled'}
                   </span>
                 </div>
-                <div className="flex shrink-0 flex-nowrap items-center gap-1">
+                <div className="flex w-full flex-wrap items-center gap-1 sm:w-auto lg:w-full 2xl:w-auto">
                   <button
                     type="button"
                     disabled={!active || loginAsBusyId === a.id}
                     onClick={async () => {
                       setLoginAsBusyId(a.id);
                       try {
+                        setError(null);
                         await onLoginAsAgent(a.id);
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'Couldn’t open the agent app.');
                       } finally {
                         setLoginAsBusyId(null);
                       }
@@ -518,11 +522,23 @@ function AgentsCard({
                     }`}
                   >
                     <KeyRound size={12} aria-hidden="true" className="shrink-0" />
-                    Change password
+                    Change PIN
                   </button>
                   <button
                     type="button"
-                    onClick={() => void onToggleAgent(a.id, active ? 'disabled' : 'active')}
+                    disabled={toggling}
+                    onClick={async () => {
+                      if (active && !window.confirm('Disable access for ' + a.username + '?')) return;
+                      setToggling(true);
+                      setError(null);
+                      try {
+                        await onToggleAgent(a.id, active ? 'disabled' : 'active');
+                      } catch (err) {
+                        setError(err instanceof Error ? err.message : 'Couldn’t update agent access.');
+                      } finally {
+                        setToggling(false);
+                      }
+                    }}
                     className={`${agentActionBtnCls} ${
                       active
                         ? 'border-red-200 text-red-700 hover:bg-red-50'
@@ -535,7 +551,7 @@ function AgentsCard({
               </div>
               {editingPin ? (
                 <form
-                  className="mt-3 flex flex-wrap items-end gap-2 pl-12"
+                  className="mt-3 flex flex-wrap items-end gap-2 sm:pl-12"
                   onSubmit={(e) => {
                     e.preventDefault();
                     if (!COUNTER_SALE_PIN_PATTERN.test(pinEditValue)) {
@@ -555,7 +571,7 @@ function AgentsCard({
                       .finally(() => setPinEditBusy(false));
                   }}
                 >
-                  <div className="flex min-w-[200px] flex-1 flex-col gap-1">
+                  <div className="flex min-w-0 basis-full sm:basis-48 sm:flex-1 flex-col gap-1">
                     <label htmlFor={`pin-edit-${a.id}`} className="text-xs font-semibold text-slate-600">
                       New 5-digit PIN
                     </label>
@@ -567,7 +583,7 @@ function AgentsCard({
                         value={pinEditValue}
                         onChange={(e) => setPinEditValue(normalizeCounterSalePin(e.target.value))}
                         className={`${inputCls} max-w-[140px] font-mono tracking-[0.2em]`}
-                        placeholder="••••••••"
+                        placeholder="•••••"
                         autoFocus
                       />
                       <button
@@ -640,7 +656,7 @@ function LocationsCard({
   const tabs: { key: 'all' | Service; label: string }[] = [
     { key: 'all', label: 'All' },
     { key: 'quickreview', label: 'QuickReview' },
-    { key: 'quickcommerce', label: 'QuickCommerce' },
+    { key: 'quickcommerce', label: 'QuickPick' },
   ];
 
   async function transfer(businessId: string) {

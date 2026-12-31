@@ -1,212 +1,84 @@
-import { useMemo, useState } from 'react';
+import { useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
-import {
-  cartLineKey,
-  loadMenuCart,
-  saveMenuCart,
-  type MenuCartLine,
-} from '../../lib/menu-guest-cart';
+import { cn } from '../../lib/cn';
+import { cartLineKey, loadMenuCart, saveMenuCart, type MenuCartLine } from '../../lib/menu-guest-cart';
 import { formatInr, type PriceVariant, type PricedMenuItem } from '../../lib/menu-pricing';
+import { MenuSheet, type MenuPlacement } from './MenuSheet';
 
-type Props = {
-  slug: string;
-  itemId: string;
-  name: string;
-  item: PricedMenuItem;
-  variants: PriceVariant[];
-  revision?: number;
-  onAdded?: () => void;
-  compact?: boolean;
-  /** `tile` = price + action on one row (grid cards). */
-  layout?: 'stack' | 'tile';
-};
+export type CartContext = { slug: string; revision: number; onChange: () => void; compact?: boolean; placement?: MenuPlacement };
 
-export function MenuAddToCart({
-  slug,
-  itemId,
-  name,
-  item,
-  variants,
-  revision = 0,
-  onAdded,
-  compact = false,
-  layout = 'stack',
-}: Props) {
-  const pricedVariants = useMemo(
-    () => variants.filter((v) => item.variantPrices?.some((row) => row.variantId === v.id)),
-    [item.variantPrices, variants],
-  );
-  const needsPick = pricedVariants.length > 1;
-  const [variantId, setVariantId] = useState('');
-  const [localTick, setLocalTick] = useState(0);
+export function setCartQty(slug: string, line: Omit<MenuCartLine, 'qty'>, qty: number) {
+  const existing = loadMenuCart(slug);
+  const at = existing.findIndex((row) => row.key === line.key);
+  if (qty <= 0) saveMenuCart(slug, existing.filter((row) => row.key !== line.key));
+  else if (at >= 0) saveMenuCart(slug, existing.map((row, i) => (i === at ? { ...row, qty } : row)));
+  else saveMenuCart(slug, [...existing, { ...line, qty }]);
+}
 
-  const picked = useMemo(() => {
-    if (!needsPick) {
-      const price = item.displayPriceInr ?? item.priceInr;
-      if (price == null) return null;
-      return { variantId: null as string | null, variantLabel: null as string | null, priceInr: price };
-    }
-    const row = item.variantPrices?.find((r) => r.variantId === variantId);
-    const label = variants.find((v) => v.id === variantId)?.name ?? null;
-    if (!row) return null;
-    return { variantId, variantLabel: label, priceInr: row.priceInr };
-  }, [needsPick, item, variantId, variants]);
-
-  const lineKey = picked ? cartLineKey(itemId, picked.variantId) : null;
-
-  const qty = useMemo(() => {
-    if (!lineKey) return 0;
-    const line = loadMenuCart(slug).find((row) => row.key === lineKey);
-    return line?.qty ?? 0;
-  }, [slug, lineKey, revision, localTick]);
-
-  function persist(next: MenuCartLine[]) {
-    saveMenuCart(slug, next);
-    setLocalTick((n) => n + 1);
-    onAdded?.();
-  }
-
-  function setQty(nextQty: number) {
-    if (!picked || !lineKey) return;
-    const existing = loadMenuCart(slug);
-    const idx = existing.findIndex((line) => line.key === lineKey);
-    if (nextQty <= 0) {
-      persist(idx >= 0 ? existing.filter((line) => line.key !== lineKey) : existing);
-      return;
-    }
-    if (idx >= 0) {
-      persist(existing.map((line, i) => (i === idx ? { ...line, qty: nextQty } : line)));
-      return;
-    }
-    persist([
-      ...existing,
-      {
-        key: lineKey,
-        itemId,
-        variantId: picked.variantId,
-        variantLabel: picked.variantLabel,
-        name,
-        priceInr: picked.priceInr,
-        qty: nextQty,
-      },
-    ]);
-  }
-
-  function addFirst() {
-    setQty(1);
-  }
-
-  if (picked == null && !needsPick) return null;
-
-  const pillClass = compact
-    ? 'rounded-full px-2 py-0.5 text-[10px] font-semibold leading-tight'
-    : 'rounded-full px-2.5 py-1 text-[11px] font-semibold';
-  const stepperBtn = compact ? 'h-7 w-7' : 'h-8 w-8';
-  const stepperIcon = compact ? 'h-3.5 w-3.5' : 'h-4 w-4';
-  const qtyText = compact ? 'text-xs' : 'text-sm';
-  const tileStepperBtn = 'h-7 w-7';
-  const tileStepperIcon = 'h-3.5 w-3.5';
-  const priceClass = compact
-    ? 'text-[12px] font-bold tabular-nums text-ink'
-    : 'text-sm font-bold tabular-nums text-ink';
-
-  const action =
-    qty > 0 ? (
-      <div
-        className="inline-flex shrink-0 items-center overflow-hidden rounded-lg border-2 border-brand bg-white text-brand"
-        role="group"
-        aria-label={`Quantity for ${name}`}
-      >
-        <button
-          type="button"
-          onClick={() => setQty(qty - 1)}
-          className={`inline-flex ${layout === 'tile' ? tileStepperBtn : stepperBtn} items-center justify-center hover:bg-brand/5`}
-          aria-label="Decrease quantity"
-        >
-          <Minus className={layout === 'tile' ? tileStepperIcon : stepperIcon} strokeWidth={2.5} />
-        </button>
-        <span
-          className={`min-w-[1.75rem] px-0.5 text-center ${layout === 'tile' ? 'text-xs' : qtyText} font-bold tabular-nums text-brand`}
-        >
-          {String(qty).padStart(2, '0')}
-        </span>
-        <button
-          type="button"
-          onClick={() => setQty(qty + 1)}
-          className={`inline-flex ${layout === 'tile' ? tileStepperBtn : stepperBtn} items-center justify-center bg-brand text-white hover:bg-brand/90`}
-          aria-label="Increase quantity"
-        >
-          <Plus className={layout === 'tile' ? tileStepperIcon : stepperIcon} strokeWidth={2.5} />
-        </button>
-      </div>
-    ) : (
-      <button
-        type="button"
-        disabled={!picked}
-        onClick={addFirst}
-        className={`shrink-0 rounded-lg border-2 border-brand bg-white font-bold uppercase tracking-wide text-brand transition active:scale-95 disabled:cursor-not-allowed disabled:border-line disabled:text-muted ${
-          layout === 'tile'
-            ? `px-2.5 py-1 ${compact ? 'text-[10px]' : 'text-[11px]'}`
-            : `min-w-[4.5rem] px-3 py-1.5 shadow-sm ${compact ? 'text-[10px]' : 'text-xs'}`
-        }`}
-      >
-        Add
+/** "Add +" button that becomes a quantity stepper. */
+export function CartStepper({ name, qty, onChange, onAdd, compact, wide }: {
+  name: string; qty: number; onChange: (qty: number) => void; onAdd?: () => void; compact?: boolean; wide?: boolean;
+}) {
+  const size = compact ? 'h-7 text-xs' : 'h-11 text-sm';
+  const shell = cn('inline-flex shrink-0 items-center justify-center rounded-lg border border-brand/35 bg-white font-semibold text-brand', size, wide && 'w-full');
+  if (qty <= 0 || onAdd) {
+    return (
+      <button type="button" aria-label={qty > 0 ? `Add ${name}, ${qty} in order` : `Add ${name}`} onClick={onAdd ?? (() => onChange(1))}
+        className={cn(shell, 'cursor-pointer gap-1 hover:bg-blue-50', compact ? 'px-2.5' : 'min-w-20 px-3.5')}>
+        {qty > 0 ? `${qty} added` : 'Add'}<Plus size={compact ? 12 : 16} aria-hidden />
       </button>
     );
-
-  const variantPills = needsPick ? (
-    <div
-      className={`flex w-full flex-wrap gap-1 ${layout === 'tile' ? 'justify-start' : 'justify-center'}`}
-      role="group"
-      aria-label={`Size for ${name}`}
-    >
-      {pricedVariants.map((v) => {
-        const row = item.variantPrices?.find((r) => r.variantId === v.id);
-        const active = v.id === variantId;
-        return (
-          <button
-            key={v.id}
-            type="button"
-            onClick={() => setVariantId(v.id)}
-            className={`${pillClass} whitespace-nowrap transition ${
-              active
-                ? 'bg-ink text-white'
-                : 'border border-line bg-white text-muted hover:border-brand/40'
-            }`}
-          >
-            {v.name}
-            {row ? ` ${formatInr(row.priceInr)}` : ''}
-          </button>
-        );
-      })}
-    </div>
-  ) : null;
-
-  const priceLabel =
-    picked != null ? (
-      <span className={priceClass}>{formatInr(picked.priceInr)}</span>
-    ) : needsPick ? (
-      <span className={`${priceClass} text-muted`}>Select size</span>
-    ) : null;
-
-  if (layout === 'tile') {
-    return (
-      <div className="flex w-full flex-col gap-1.5">
-        {variantPills}
-        <div className="flex items-center justify-between gap-2">
-          {priceLabel ?? <span />}
-          {action}
-        </div>
-      </div>
-    );
   }
-
+  const step = cn('grid h-full cursor-pointer place-items-center hover:bg-blue-50 focus-visible:-outline-offset-2!', compact ? 'w-6' : 'w-10');
   return (
-    <div
-      className={`flex w-full flex-col items-center justify-between ${compact ? 'min-h-0 gap-1' : 'min-h-[4.25rem] gap-1.5'}`}
-    >
-      {needsPick ? variantPills : priceLabel}
-      <div className="mt-auto flex w-full justify-center">{action}</div>
+    <div role="group" aria-label={`Quantity for ${name}`} className={cn(shell, 'justify-between! overflow-hidden')}>
+      <button type="button" className={step} aria-label="Decrease quantity" onClick={() => onChange(qty - 1)}><Minus size={compact ? 12 : 16} aria-hidden /></button>
+      <span aria-live="polite" className="min-w-4 text-center tabular-nums">{qty}</span>
+      <button type="button" className={step} aria-label="Increase quantity" onClick={() => onChange(qty + 1)}><Plus size={compact ? 12 : 16} aria-hidden /></button>
     </div>
   );
+}
+
+type Line = Omit<MenuCartLine, 'qty'>;
+
+export function cartLinesFor(itemId: string, name: string, item: PricedMenuItem, variants: PriceVariant[]): Line[] {
+  const priced = variants.flatMap((v) => {
+    const row = item.variantPrices?.find((r) => r.variantId === v.id);
+    return row ? [{ key: cartLineKey(itemId, v.id), itemId, variantId: v.id, variantLabel: v.name, name, priceInr: row.priceInr }] : [];
+  });
+  if (priced.length > 1) return priced;
+  const price = item.displayPriceInr ?? item.priceInr;
+  return price == null ? [] : [{ key: cartLineKey(itemId, null), itemId, variantId: null, variantLabel: null, name, priceInr: price }];
+}
+
+export function MenuAddToCart({ cart, lines, inline, wide }: { cart: CartContext; lines: Line[]; inline?: boolean; wide?: boolean }) {
+  const [picking, setPicking] = useState(false);
+  const stored = loadMenuCart(cart.slug);
+  const qty = (line: Line) => stored.find((row) => row.key === line.key)?.qty ?? 0;
+  const set = (line: Line, next: number) => { setCartQty(cart.slug, line, next); cart.onChange(); };
+  const first = lines[0];
+  if (!first) return null;
+  if (lines.length === 1) return <CartStepper name={first.name} qty={qty(first)} onChange={(n) => set(first, n)} compact={cart.compact} wide={wide} />;
+
+  const choices = (
+    <ul className="divide-y divide-line">
+      {lines.map((line) => (
+        <li key={line.key} className="flex items-center gap-3 py-2">
+          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="block font-medium">{line.variantLabel}</span>
+            <span className="block text-sm text-muted tabular-nums">{formatInr(line.priceInr)}</span></span>
+          <CartStepper name={`${line.name}, ${line.variantLabel}`} qty={qty(line)} onChange={(n) => set(line, n)} compact={cart.compact} />
+        </li>
+      ))}
+    </ul>
+  );
+  if (inline) return choices;
+  return <>
+    <CartStepper name={first.name} qty={lines.reduce((n, line) => n + qty(line), 0)} onChange={() => {}} onAdd={() => setPicking(true)} compact={cart.compact} wide={wide} />
+    {picking && (
+      <MenuSheet title={first.name} placement={cart.placement} onClose={() => setPicking(false)}
+        footer={<button type="button" onClick={() => setPicking(false)} className="min-h-11 w-full cursor-pointer rounded-lg bg-brand font-semibold text-white hover:bg-brand-dark">Done</button>}>
+        <div className="px-4 py-2"><p className="text-[13px]/[18px] font-medium text-body">Choose a size</p>{choices}</div>
+      </MenuSheet>
+    )}
+  </>;
 }

@@ -1,81 +1,148 @@
-import { useRef } from 'react';
-import { MenuItemImageCarousel, type MenuImagePlaceholder } from '../menu/MenuItemImageCarousel';
+import { useEffect, useRef, useState } from 'react';
+import { Camera, ImagePlus, LoaderCircle, Trash2 } from 'lucide-react';
 import { api, apiForm } from '../../lib/api';
+import { Alert, Button, ConfirmDialog, IconButton, useIsMobile } from '../ui';
+import { errorText, labelText, Thumb } from './catalog-ui';
 
 type Props = {
   locationId: string;
-  itemId: string;
+  /** Absent while creating: the chosen file is held and uploaded after the item is saved. */
+  itemId?: string;
   imageUrls?: string[];
-  placeholder: MenuImagePlaceholder;
+  pending?: File | null;
+  onPending?: (file: File | null) => void;
   onUpdated: () => void | Promise<void>;
+  onBusyChange?: (busy: boolean) => void;
 };
 
-export function MenuItemPhotoUpload({
-  locationId,
-  itemId,
-  imageUrls,
-  placeholder,
-  onUpdated,
-}: Props) {
+const photoPath = (locationId: string, itemId: string, slot: number) => `/api/locations/${locationId}/quickmenu/items/${itemId}/photos/${slot}`;
+
+export function uploadItemPhoto(locationId: string, itemId: string, slot: number, file: File) {
+  const form = new FormData();
+  form.set('image', file);
+  return apiForm<{ imageUrls: string[] }>(photoPath(locationId, itemId, slot), form);
+}
+
+export function MenuItemPhotoUpload({ locationId, itemId, imageUrls = [], pending, onPending, onUpdated, onBusyChange }: Props) {
+  const mobile = useIsMobile();
   const inputRef = useRef<HTMLInputElement>(null);
-  const count = imageUrls?.length ?? 0;
-  const nextSlot = count >= 2 ? null : count;
+  const target = useRef(0);
+  const working = useRef(false);
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState('');
+  const [updated, setUpdated] = useState<string[]>();
+  const [removing, setRemoving] = useState<number | null>(null);
+  const [preview, setPreview] = useState('');
+  const source = JSON.stringify(imageUrls);
+  useEffect(() => { setUpdated(undefined); }, [itemId, source]);
+  useEffect(() => {
+    if (!pending) { setPreview(''); return; }
+    const url = URL.createObjectURL(pending);
+    setPreview(url);
+    return () => URL.revokeObjectURL(url);
+  }, [pending]);
 
-  async function upload(slot: number, file: File) {
-    const form = new FormData();
-    form.set('image', file);
-    await apiForm(`/api/locations/${locationId}/quickmenu/items/${itemId}/photos/${slot}`, form);
-    await onUpdated();
-  }
-
-  async function remove(slot: number) {
-    await api(`/api/locations/${locationId}/quickmenu/items/${itemId}/photos/${slot}`, {
-      method: 'DELETE',
+  // The public URLs preserve slot numbers even if the first photo is removed.
+  const photos = !itemId ? (preview ? [{ url: preview, slot: 0 as number | null }] : [])
+    : (updated ?? imageUrls).slice(0, 2).map((url) => {
+      const match = url.match(/\/photos\/([01])(?:[?#]|$)/);
+      return { url, slot: match ? Number(match[1]) : null };
     });
-    await onUpdated();
+  const nextSlot = photos.length === 0 || photos[0]!.slot === 1 ? 0 : 1;
+  const canAdd = photos.length < (itemId ? 2 : 1);
+  const first = photos[0];
+
+  function pick(slot: number) {
+    target.current = slot;
+    inputRef.current?.click();
   }
+
+  async function changePhoto(slot: number, file?: File) {
+    if (working.current) return;
+    if (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 25 * 1024 * 1024)) {
+      setError('Choose a JPEG, PNG or WebP image up to 25 MB.');
+      return;
+    }
+    setError('');
+    if (!itemId) { onPending?.(file ?? null); return; }
+    working.current = true;
+    setBusy(true);
+    onBusyChange?.(true);
+    try {
+      const result = file ? await uploadItemPhoto(locationId, itemId, slot, file)
+        : await api<{ imageUrls: string[] }>(photoPath(locationId, itemId, slot), { method: 'DELETE' });
+      setUpdated(result.imageUrls);
+      try {
+        await onUpdated();
+      } catch {
+        setError('Photo saved, but the catalogue could not refresh. Reload after saving your edits.');
+      }
+    } catch (err) {
+      setError(errorText(err, 'Could not update the photo. Please try again.'));
+    } finally {
+      working.current = false;
+      setBusy(false);
+      setRemoving(null);
+      onBusyChange?.(false);
+    }
+  }
+  const remove = (slot: number) => (itemId ? setRemoving(slot) : onPending?.(null));
+
+  const addTile = (
+    <button type="button" disabled={busy} onClick={() => pick(nextSlot)}
+      className="flex size-22 shrink-0 flex-col items-center justify-center gap-1.5 rounded-lg border border-dashed border-(--color-toggle-off) bg-paper text-[13px] font-medium text-body hover:bg-blue-50 md:size-28">
+      {busy ? <LoaderCircle size={20} aria-hidden className="motion-safe:animate-spin" /> : <ImagePlus size={20} aria-hidden />}
+      {busy ? 'Uploading…' : 'Add photo'}
+    </button>
+  );
 
   return (
-    <div className="flex flex-col items-center gap-2">
-      <MenuItemImageCarousel imageUrls={imageUrls} alt="Product" placeholder={placeholder} size="sm" />
-      <div className="flex flex-wrap justify-center gap-1">
-        {nextSlot !== null ? (
-          <>
-            <input
-              ref={inputRef}
-              type="file"
-              accept="image/jpeg,image/png,image/webp"
-              className="hidden"
-              onChange={(e) => {
-                const file = e.target.files?.[0];
-                e.target.value = '';
-                if (file && nextSlot !== null) void upload(nextSlot, file);
-              }}
-            />
-            <button
-              type="button"
-              onClick={() => inputRef.current?.click()}
-              className="rounded-lg border border-line px-2 py-0.5 text-[10px] font-semibold"
-            >
-              {count === 0 ? 'Add photo' : 'Add 2nd'}
-            </button>
-          </>
-        ) : null}
-        {count > 0 ? (
-          <button
-            type="button"
-            onClick={() => {
-              const last = imageUrls?.[count - 1] ?? '';
-              const match = last.match(/\/photos\/([01])$/);
-              const slot = match ? Number(match[1]) : count - 1;
-              void remove(slot);
-            }}
-            className="rounded-lg px-2 py-0.5 text-[10px] font-semibold text-muted hover:text-red-700"
-          >
-            Remove
-          </button>
-        ) : null}
+    <fieldset className="min-w-0 shrink-0" disabled={busy} aria-busy={busy}>
+      <legend className={mobile && first ? 'sr-only' : `mb-1.5 ${labelText}`}>Photo</legend>
+      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose item photo" className="hidden"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = '';
+          if (file) void changePhoto(target.current, file);
+        }} />
+      <div className="flex flex-col gap-1.5">
+      {!first ? addTile : mobile ? (
+        <div className="flex flex-col gap-2">
+          {photos.map(({ url, slot }, index) => (
+            <div key={url} className="flex items-center gap-3">
+              <Thumb src={url} className="size-22 rounded-lg!" />
+              {slot !== null && <>
+                <Button variant="secondary" size="sm" loading={busy && index === 0} onClick={() => pick(slot)}><Camera aria-hidden />Change photo</Button>
+                <IconButton variant="ghost" aria-label={`Remove photo ${index + 1}`} onClick={() => remove(slot)}><Trash2 aria-hidden /></IconButton>
+              </>}
+            </div>
+          ))}
+          {canAdd && <Button variant="link" className="self-start" onClick={() => pick(nextSlot)}><ImagePlus aria-hidden />Add second photo</Button>}
+        </div>
+      ) : (
+        <div className="flex w-28 flex-col gap-1">
+          {photos.map(({ url, slot }, index) => (
+            <div key={url} className="relative">
+              <Thumb src={url} className="size-28 rounded-lg!" />
+              {slot !== null && (
+                <div className="absolute right-1 bottom-1 flex gap-1">
+                  <IconButton className="md:size-7!" aria-label={`Change photo ${index + 1}`} onClick={() => pick(slot)}><Camera aria-hidden /></IconButton>
+                  <IconButton className="md:size-7!" aria-label={`Remove photo ${index + 1}`} onClick={() => remove(slot)}><Trash2 aria-hidden /></IconButton>
+                </div>
+              )}
+            </div>
+          ))}
+          {canAdd && <Button variant="link" className="text-[13px]!" onClick={() => pick(nextSlot)}>{busy ? 'Updating…' : 'Add another'}</Button>}
+        </div>
+      )}
+      <span role="status" className="sr-only">{busy ? 'Updating photos' : ''}</span>
+      {itemId && first && <p className="text-xs/[17px] text-muted md:w-28">Photos save immediately.</p>}
+      {error && <Alert variant="error" className="md:w-28 md:px-2!">{error}</Alert>}
       </div>
-    </div>
+      <ConfirmDialog open={removing !== null} title="Remove this photo?" confirmLabel="Remove" busy={busy}
+        onConfirm={() => { if (removing !== null) void changePhoto(removing); }} onClose={() => setRemoving(null)}>
+        The photo is removed straight away. This cannot be undone.
+      </ConfirmDialog>
+    </fieldset>
   );
 }

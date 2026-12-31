@@ -10,7 +10,7 @@ export type LinkSuccessSummary = {
 };
 
 function serviceLabel(service: 'review' | 'menu') {
-  return service === 'review' ? 'QuickReview' : 'QuickCommerce';
+  return service === 'review' ? 'QuickReview' : 'QuickPick';
 }
 
 export function LinkSuccess({ summary, onLinkAnother }: { summary: LinkSuccessSummary; onLinkAnother: () => void }) {

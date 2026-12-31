@@ -1,0 +1,27 @@
+/* Wider document drawer on desktop so its actions fit on one row. */
+@media (width >= 768px) {
+  .crm-doc-drawer > dialog { width: min(var(--crm-drawer-width, 700px), 100%); }
+  .crm-doc-drawer > dialog > footer > * { white-space: nowrap; }
+}
+@media (width < 768px) {
+  /* The add sheet already has a Cancel button. */
+  .crm-add-sheet > dialog > header { min-height: 44px; }
+  .crm-add-sheet > dialog > header > button { display: none; }
+  .crm-chips { margin-inline: -16px; max-width: none; padding-inline: 16px; }
+  .crm-tall { min-height: 48px !important; }
+  .crm-tight { padding-inline: 8px !important; }
+}
+.crm-money input.field { padding-left: 30px !important; appearance: textfield; }
+.crm-money input::-webkit-inner-spin-button { appearance: none; }
+.crm-short-text { min-height: 80px !important; display: block; }
+.crm-number input { appearance: textfield; }
+.crm-number input::-webkit-inner-spin-button { appearance: none; }
+.crm-remind > button { display: flex; width: 100%; flex-direction: row-reverse; justify-content: space-between; gap: 12px; font-weight: 600; }
+.crm-remind > button > span:last-child { padding-bottom: 19px; }
+.crm-doc-table thead { background: transparent; }
+@media (width >= 768px) { .crm-snug > div:last-child { padding-top: 16px; } }
+/* Pin form actions to the bottom of the side drawer. */
+.crm-form-drawer > dialog > div { display: flex; flex-direction: column; padding-bottom: 0; }
+.crm-form-drawer form { flex: 1; }
+.crm-form-drawer .crm-form-actions { position: sticky; bottom: 0; margin: auto -16px 0; padding: 12px 16px calc(16px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); background: #fff; }
+@media (width >= 768px) { .crm-form-drawer .crm-form-actions { margin-inline: -24px; padding: 14px 24px; } }

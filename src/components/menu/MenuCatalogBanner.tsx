@@ -1,78 +1,37 @@
 import { Phone } from 'lucide-react';
-
-const BANNER_BG =
-  'linear-gradient(135deg, #1a6dff 0%, #1557d6 55%, #0f4bb8 100%)';
+import { cn } from '../../lib/cn';
 
 type Props = {
-  pageTitle: string;
   locationName: string;
   address: string | null;
   phone: string | null;
   bannerImageUrl?: string | null;
+  compact?: boolean;
 };
 
-export function MenuCatalogBanner({
-  pageTitle,
-  locationName,
-  address,
-  phone,
-  bannerImageUrl,
-}: Props) {
+export function MenuCatalogBanner({ locationName, address, phone, bannerImageUrl, compact }: Props) {
   const tel = phone?.trim() ? phone.replace(/\s/g, '') : null;
-
+  const Heading = compact ? 'h3' : 'h1';
   return (
-    <div className="relative w-full overflow-hidden pb-6 pt-4">
-      {bannerImageUrl ? (
-        <>
-          <img
-            src={bannerImageUrl}
-            alt=""
-            className="absolute inset-0 h-full w-full object-cover"
-          />
-          <div
-            className="absolute inset-0 bg-gradient-to-b from-black/45 via-black/55 to-black/70"
-            aria-hidden
-          />
-        </>
-      ) : (
-        <div className="absolute inset-0" style={{ background: BANNER_BG }} aria-hidden>
-          <div
-            className="pointer-events-none absolute inset-0 opacity-30"
-            style={{
-              background:
-                'radial-gradient(ellipse 80% 60% at 100% 0%, rgba(255,255,255,0.35), transparent 55%)',
-            }}
-          />
-        </div>
-      )}
-      <div className="relative mx-auto max-w-lg px-4">
-        <div className="relative flex items-start justify-between gap-3 text-left text-white">
-          <div className="min-w-0 flex-1">
-            <p className="text-[10px] font-semibold uppercase tracking-wider text-white/75">{pageTitle}</p>
-            <h1 className="mt-0.5 font-display text-2xl font-extrabold leading-tight">{locationName}</h1>
-            {address ? (
-              <p className="mt-1.5 text-sm leading-snug text-white/85">{address}</p>
-            ) : null}
-            {tel ? (
-              <a
-                href={`tel:${tel}`}
-                className="mt-2 inline-block text-sm font-semibold text-white underline decoration-white/40 underline-offset-2 hover:decoration-white"
-              >
-                {phone}
-              </a>
-            ) : null}
-          </div>
-          {tel ? (
-            <a
-              href={`tel:${tel}`}
-              className="inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-white text-brand shadow-md hover:bg-white/95"
-              aria-label={`Call ${phone}`}
-            >
-              <Phone className="h-5 w-5" aria-hidden />
-            </a>
-          ) : null}
+    <header className={cn('relative w-full shrink-0 overflow-hidden bg-ink text-white', compact ? 'px-3 pt-2.5 pb-6' : 'px-4 pt-[max(12px,env(safe-area-inset-top))] pb-8')}>
+      {bannerImageUrl && <>
+        <img src={bannerImageUrl} alt="" className="absolute inset-0 size-full object-cover" />
+        <div aria-hidden className="absolute inset-0 bg-ink/60" />
+      </>}
+      <div className={cn('relative mx-auto max-w-lg', tel && bannerImageUrl ? '' : 'flex items-start gap-3')}>
+        {tel && (
+          <a href={`tel:${tel}`} aria-label={`Call ${locationName}`}
+            className={cn('grid shrink-0 place-items-center rounded-full bg-white text-brand hover:bg-blue-50',
+              compact ? 'size-8' : 'size-11', bannerImageUrl ? 'mb-1 ml-auto' : 'order-last')}>
+            <Phone size={compact ? 16 : 20} aria-hidden />
+          </a>
+        )}
+        <div className={cn('min-w-0 flex-1 [overflow-wrap:anywhere]', !(tel && bannerImageUrl) && 'pt-1')}>
+          <Heading className={cn('font-bold', compact ? 'text-xl/[26px]' : 'text-2xl/8')}>{locationName}</Heading>
+          {address && <p className={compact ? 'text-xs/[17px]' : 'text-sm'}>{address}</p>}
+          {tel && <p className={cn('font-medium', compact ? 'text-xs/[17px]' : 'text-sm')}>{phone}</p>}
         </div>
       </div>
-    </div>
+    </header>
   );
 }

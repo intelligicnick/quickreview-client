@@ -49,24 +49,14 @@ function shouldRestoreOnAuthForm(pathname: string): boolean {
   return hasSessionHint() && isAuthFormPath(pathname);
 }
 
-function isProtectedAppPath(pathname: string): boolean {
-  return (
-    pathname.startsWith('/app') ||
-    pathname.startsWith('/admin') ||
-    pathname === '/verify-email'
-  );
-}
-
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<PublicUser | null>(null);
   const [ready, setReady] = useState(false);
   const [resume, setResume] = useState<AdminResume | null>(null);
   const restoreGenRef = useRef(0);
-  const restorePromiseRef = useRef<Promise<void> | null>(null);
 
   function invalidateRestore() {
     restoreGenRef.current += 1;
-    restorePromiseRef.current = null;
   }
 
   function applyClearSession() {
@@ -104,14 +94,6 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       }
     }
 
-    function ensureSessionRestore(): Promise<void> {
-      if (restorePromiseRef.current) return restorePromiseRef.current;
-      restorePromiseRef.current = restoreSession().finally(() => {
-        restorePromiseRef.current = null;
-      });
-      return restorePromiseRef.current;
-    }
-
     const pathname = window.location.pathname;
     if (pathname.startsWith('/impersonate')) {
       setReady(true);
@@ -123,26 +105,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     const marketingOrGuest =
       pathname === '/' || isAuthFormPath(pathname) || isPublicGuestPath(pathname);
 
-    if (marketingOrGuest) {
+    if (marketingOrGuest && !shouldRestoreOnAuthForm(pathname)) {
       setReady(true);
-      if (shouldRestoreOnAuthForm(pathname)) {
-        void ensureSessionRestore();
-      }
-      return () => {
-        cancelled = true;
-      };
+      return;
     }
 
-    if (isProtectedAppPath(pathname)) {
-      void ensureSessionRestore().finally(() => {
-        if (!cancelled) setReady(true);
-      });
-      return () => {
-        cancelled = true;
-      };
-    }
-
-    void ensureSessionRestore().finally(() => {
+    // tryRefresh shares the network call. Each effect needs its own cancellation scope.
+    void restoreSession().finally(() => {
       if (!cancelled) setReady(true);
     });
     return () => {
@@ -161,6 +130,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       ready,
       impersonation,
       setSession: (next, token) => {
+        invalidateRestore();
         markSessionHint();
         if (next.isSuperAdmin) {
           clearAdminResume();

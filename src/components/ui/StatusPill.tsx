@@ -1,35 +1,38 @@
 import { cn } from '../../lib/cn';
 
-export type StatusPillVariant = 'live' | 'active' | 'expired' | 'pending' | 'offer' | 'connected';
+export type StatusPillVariant = 'live' | 'active' | 'expired' | 'pending' | 'offer' | 'connected' | 'neutral';
 
-const STYLES: Record<StatusPillVariant, { wrap: string; dot: string; label: string }> = {
-  live: { wrap: 'bg-green-50 text-green-700', dot: 'bg-green-700', label: 'Live' },
-  active: { wrap: 'bg-green-50 text-green-700', dot: 'bg-green-700', label: 'Active' },
-  connected: { wrap: 'bg-green-50 text-green-700', dot: 'bg-green-700', label: 'Connected' },
-  expired: { wrap: 'bg-red-50 text-red-700', dot: 'bg-red-700', label: 'Expired' },
-  pending: { wrap: 'bg-amber-50 text-amber-800', dot: 'bg-amber-800', label: 'Pending' },
-  offer: { wrap: 'bg-blue-50 text-blue-700', dot: 'bg-brand', label: 'Offer' },
+const STYLES: Record<StatusPillVariant, { wrap: string; dot?: boolean; label: string }> = {
+  live: { wrap: 'bg-green-50 text-green-700', dot: true, label: 'Live' },
+  active: { wrap: 'bg-green-50 text-green-700', dot: true, label: 'Active' },
+  connected: { wrap: 'bg-green-50 text-green-700', dot: true, label: 'Connected' },
+  expired: { wrap: 'bg-red-50 text-red-700', label: 'Expired' },
+  pending: { wrap: 'bg-amber-50 text-amber-800', label: 'Pending' },
+  offer: { wrap: 'bg-blue-50 text-brand-dark', label: 'Offer' },
+  neutral: { wrap: 'bg-paper text-body', label: 'Inactive' },
 };
 
 export function StatusPill({
   variant,
   label,
+  dot,
   className,
 }: {
   variant: StatusPillVariant;
   label?: string;
+  dot?: boolean;
   className?: string;
 }) {
   const style = STYLES[variant];
   return (
     <span
       className={cn(
-        'inline-flex items-center gap-1.5 rounded-full px-2.5 py-0.5 text-xs font-semibold',
+        'inline-flex min-h-[22px] max-w-full items-center gap-1.5 rounded-md px-2 py-0.5 text-xs font-semibold md:whitespace-nowrap',
         style.wrap,
         className,
       )}
     >
-      <span className={cn('h-1.5 w-1.5 rounded-full', style.dot)} aria-hidden />
+      {(dot ?? style.dot) && <span className="size-1.5 shrink-0 rounded-full bg-current" aria-hidden />}
       {label ?? style.label}
     </span>
   );

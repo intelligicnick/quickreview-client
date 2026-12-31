@@ -21,7 +21,7 @@ export type BulkImportResult = {
 const SAMPLE_ROWS: Record<string, string | number>[] = [
   {
     category: 'Mobile',
-    product_name: 'Vivo X1',
+    item_name: 'Vivo X1',
     description: '6.5" display, 128GB',
     variant_name: 'Vivo X1 Max',
     price_inr: 15999,
@@ -29,7 +29,7 @@ const SAMPLE_ROWS: Record<string, string | number>[] = [
   },
   {
     category: 'Mobile',
-    product_name: 'Vivo X1',
+    item_name: 'Vivo X1',
     description: '6.5" display, 128GB',
     variant_name: 'Vivo X1 Large',
     price_inr: 7999,
@@ -37,7 +37,7 @@ const SAMPLE_ROWS: Record<string, string | number>[] = [
   },
   {
     category: 'Computer',
-    product_name: 'Office keyboard',
+    item_name: 'Office keyboard',
     description: '',
     variant_name: '',
     price_inr: 1299,
@@ -48,6 +48,7 @@ const SAMPLE_ROWS: Record<string, string | number>[] = [
 const HEADER_ALIASES: Record<string, keyof BulkImportRow | 'skip'> = {
   category: 'category',
   categories: 'category',
+  item_name: 'name',
   product_name: 'name',
   product: 'name',
   name: 'name',
@@ -141,8 +142,8 @@ export function parseBulkImportFile(file: File): Promise<BulkImportRow[]> {
 export function downloadBulkImportSample() {
   const ws = XLSX.utils.json_to_sheet(SAMPLE_ROWS);
   const wb = XLSX.utils.book_new();
-  XLSX.utils.book_append_sheet(wb, ws, 'Products');
-  XLSX.writeFile(wb, 'quickcommerce-bulk-import-sample.xlsx');
+  XLSX.utils.book_append_sheet(wb, ws, 'Items');
+  XLSX.writeFile(wb, 'quickpick-bulk-import-sample.xlsx');
 }
 
 type CategoryRef = { id: string; name: string; priceVariants?: { id: string; name: string }[] };

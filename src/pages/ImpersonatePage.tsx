@@ -68,7 +68,7 @@ export function ImpersonatePage() {
 
   if (error) {
     return (
-      <main className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-6 py-12 text-center">
+      <main id="main-content" tabIndex={-1} className="mx-auto flex min-h-dvh max-w-md flex-col justify-center gap-4 px-6 py-12 text-center">
         <h1 className="text-lg font-semibold text-ink">Could not open panel</h1>
         <p className="text-sm text-muted">{error}</p>
         <Link to="/admin" className="text-sm font-semibold text-brand hover:text-brand-dark">

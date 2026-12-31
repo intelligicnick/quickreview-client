@@ -1,83 +1,111 @@
-import type { ReactNode } from 'react';
+import { Component, lazy, Suspense, type ReactNode } from 'react';
 import { Navigate, Route, Routes, useLocation, useParams } from 'react-router-dom';
-import { AdminShell } from './components/AdminShell';
 import { SkipToMain } from './components/SkipToMain';
-import { AppShell } from './components/AppShell';
-import { CrmLayout } from './components/crm/CrmLayout';
 import { QuickCommerceShell } from './components/quickcommerce/QuickCommerceShell';
 import { homePath, useAuth } from './lib/auth';
 import { LocationProvider } from './lib/location-context';
-import { AdminHomePage } from './pages/admin/AdminHomePage';
-import { AdminLocationsPage } from './pages/admin/AdminLocationsPage';
-import { AdminUserPage } from './pages/admin/AdminUserPage';
-import { AdminContactPage } from './pages/admin/AdminContactPage';
-import { AdminHardwareOrdersPage } from './pages/admin/AdminHardwareOrdersPage';
-import { AdminPlansPage } from './pages/admin/AdminPlansPage';
-import { AdminStoreCataloguePage } from './pages/admin/AdminStoreCataloguePage';
-import { AdminPluginsPage } from './pages/admin/AdminPluginsPage';
-import { AdminQrBatchesPage } from './pages/admin/AdminQrBatchesPage';
-import { AdminActivityPage } from './pages/admin/AdminActivityPage';
-import { AdminCounterSalePage } from './pages/admin/AdminCounterSalePage';
-import { AdminSubscriptionsPage } from './pages/admin/AdminSubscriptionsPage';
-import { AdminUsersPage } from './pages/admin/AdminUsersPage';
-import { BusinessDetailPage } from './pages/BusinessDetailPage';
-import { BusinessesPage } from './pages/BusinessesPage';
-import { DashboardPage } from './pages/DashboardPage';
-import { MarketplacePage } from './pages/MarketplacePage';
-import { QuickConnectPage } from './pages/QuickConnectPage';
-import { QrCodesPage } from './pages/QrCodesPage';
-import { QuickMenuPage } from './pages/QuickMenuPage';
-import { QuickReviewPage } from './pages/QuickReviewPage';
-import { QuickDesignPage } from './pages/QuickDesignPage';
-import { QuickScanPage } from './pages/QuickScanPage';
-import { SubscriptionPage } from './pages/SubscriptionPage';
+import { RequireRestaurantSuite } from './pages/quickcommerce/RequireRestaurantSuite';
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage';
-import { LocationsPage } from './pages/LocationsPage';
 import { LoginPage } from './pages/LoginPage';
 import { RegisterPage } from './pages/RegisterPage';
 import { ResetPasswordPage } from './pages/ResetPasswordPage';
-import { SettingsPage } from './pages/SettingsPage';
-import { PluginStorePage } from './pages/PluginStorePage';
-import { MyPluginsPage } from './pages/MyPluginsPage';
-import { ReviewPage } from './pages/public/ReviewPage';
-import { ConnectPage } from './pages/public/ConnectPage';
-import { ClaimQrPage } from './pages/public/ClaimQrPage';
-import { MenuPage } from './pages/public/MenuPage';
 import { QuickRevisitPage as PublicQuickRevisitPage } from './pages/public/QuickRevisitPage';
-import { QuickRevisitPage } from './pages/QuickRevisitPage';
 import { VerifyEmailPage } from './pages/VerifyEmailPage';
-import { CrmBusinessProfilePage } from './pages/crm/CrmBusinessProfilePage';
-import { CrmCustomerDetailPage } from './pages/crm/CrmCustomerDetailPage';
-import { CrmCustomerEditPage } from './pages/crm/CrmCustomerEditPage';
-import { CrmCustomerFormPage } from './pages/crm/CrmCustomerFormPage';
-import { CrmCustomersPage } from './pages/crm/CrmCustomersPage';
-import { CrmFollowUpFormPage } from './pages/crm/CrmFollowUpFormPage';
-import { CrmFollowUpsPage } from './pages/crm/CrmFollowUpsPage';
-import { CrmHomePage } from './pages/crm/CrmHomePage';
-import { CrmInvoicesPage } from './pages/crm/CrmInvoicesPage';
-import { CrmQuotationsPage } from './pages/crm/CrmQuotationsPage';
-import { CrmMorePage } from './pages/crm/CrmMorePage';
-import { CrmNoteFormPage } from './pages/crm/CrmNoteFormPage';
-import { CrmOnboardingPage } from './pages/crm/CrmOnboardingPage';
-import { CrmPaymentFormPage } from './pages/crm/CrmPaymentFormPage';
-import { CrmProductsPage } from './pages/crm/CrmProductsPage';
-import { CrmQuotationFormPage } from './pages/crm/CrmQuotationFormPage';
-import { CrmReportsPage } from './pages/crm/CrmReportsPage';
-import { CrmSaleFormPage } from './pages/crm/CrmSaleFormPage';
-import { CrmSalesPage } from './pages/crm/CrmSalesPage';
-import { CrmSearchPage } from './pages/crm/CrmSearchPage';
-import { CrmSettingsPage } from './pages/crm/CrmSettingsPage';
-import { CrmTeamPage } from './pages/crm/CrmTeamPage';
-import { RequireCrmOnboarding } from './pages/crm/RequireCrmOnboarding';
 import { LandingPage } from './pages/LandingPage';
-import { GuidesPage } from './pages/GuidesPage';
-import { GuideArticlePage } from './pages/GuideArticlePage';
-import { LegalDocumentPage } from './pages/LegalDocumentPage';
-import { CounterSaleShell } from './pages/counter-sale/CounterSaleShell';
-import { CounterSaleHomePage } from './pages/counter-sale/CounterSaleHomePage';
-import { CounterSaleLoginPage } from './pages/counter-sale/CounterSaleLoginPage';
-import { CounterSaleLinkPage } from './pages/counter-sale/CounterSaleLinkPage';
-import { ImpersonatePage } from './pages/ImpersonatePage';
+
+const CrmLayout = lazy(() => import('./components/crm/CrmLayout').then((m) => ({ default: m.CrmLayout })));
+const RequireCrmOnboarding = lazy(() => import('./pages/crm/RequireCrmOnboarding').then((m) => ({ default: m.RequireCrmOnboarding })));
+const AdminShell = lazy(() => import('./components/AdminShell').then((m) => ({ default: m.AdminShell })));
+const AppShell = lazy(() => import('./components/AppShell').then((m) => ({ default: m.AppShell })));
+const MorePage = lazy(() => import('./components/AppShell').then((m) => ({ default: m.MorePage })));
+const AdminHomePage = lazy(() => import('./pages/admin/AdminHomePage').then((m) => ({ default: m.AdminHomePage })));
+const AdminLocationsPage = lazy(() => import('./pages/admin/AdminLocationsPage').then((m) => ({ default: m.AdminLocationsPage })));
+const AdminUserPage = lazy(() => import('./pages/admin/AdminUserPage').then((m) => ({ default: m.AdminUserPage })));
+const AdminContactPage = lazy(() => import('./pages/admin/AdminContactPage').then((m) => ({ default: m.AdminContactPage })));
+const AdminHardwareOrdersPage = lazy(() => import('./pages/admin/AdminHardwareOrdersPage').then((m) => ({ default: m.AdminHardwareOrdersPage })));
+const AdminPlansPage = lazy(() => import('./pages/admin/AdminPlansPage').then((m) => ({ default: m.AdminPlansPage })));
+const AdminStoreCataloguePage = lazy(() => import('./pages/admin/AdminStoreCataloguePage').then((m) => ({ default: m.AdminStoreCataloguePage })));
+const AdminPluginsPage = lazy(() => import('./pages/admin/AdminPluginsPage').then((m) => ({ default: m.AdminPluginsPage })));
+const AdminQrBatchesPage = lazy(() => import('./pages/admin/AdminQrBatchesPage').then((m) => ({ default: m.AdminQrBatchesPage })));
+const AdminActivityPage = lazy(() => import('./pages/admin/AdminActivityPage').then((m) => ({ default: m.AdminActivityPage })));
+const AdminCounterSalePage = lazy(() => import('./pages/admin/AdminCounterSalePage').then((m) => ({ default: m.AdminCounterSalePage })));
+const AdminSubscriptionsPage = lazy(() => import('./pages/admin/AdminSubscriptionsPage').then((m) => ({ default: m.AdminSubscriptionsPage })));
+const AdminUsersPage = lazy(() => import('./pages/admin/AdminUsersPage').then((m) => ({ default: m.AdminUsersPage })));
+const BusinessDetailPage = lazy(() => import('./pages/BusinessDetailPage').then((m) => ({ default: m.BusinessDetailPage })));
+const BusinessesPage = lazy(() => import('./pages/BusinessesPage').then((m) => ({ default: m.BusinessesPage })));
+const DashboardPage = lazy(() => import('./pages/DashboardPage').then((m) => ({ default: m.DashboardPage })));
+const MarketplacePage = lazy(() => import('./pages/MarketplacePage').then((m) => ({ default: m.MarketplacePage })));
+const QuickConnectPage = lazy(() => import('./pages/QuickConnectPage').then((m) => ({ default: m.QuickConnectPage })));
+const QrCodesPage = lazy(() => import('./pages/QrCodesPage').then((m) => ({ default: m.QrCodesPage })));
+const QuickMenuPage = lazy(() => import('./pages/QuickMenuPage').then((m) => ({ default: m.QuickMenuPage })));
+const RestaurantLiveTablesPage = lazy(() => import('./pages/quickcommerce/RestaurantLiveTablesPage').then((m) => ({ default: m.RestaurantLiveTablesPage })));
+const RestaurantManageTablesPage = lazy(() => import('./pages/quickcommerce/RestaurantManageTablesPage').then((m) => ({ default: m.RestaurantManageTablesPage })));
+const RestaurantWaiterPage = lazy(() => import('./pages/quickcommerce/RestaurantWaiterPage').then((m) => ({ default: m.RestaurantWaiterPage })));
+const RestaurantSettingsPage = lazy(() => import('./pages/quickcommerce/RestaurantSettingsPage').then((m) => ({ default: m.RestaurantSettingsPage })));
+const QuickReviewPage = lazy(() => import('./pages/QuickReviewPage').then((m) => ({ default: m.QuickReviewPage })));
+const QuickDesignPage = lazy(() => import('./pages/QuickDesignPage').then((m) => ({ default: m.QuickDesignPage })));
+const QuickScanPage = lazy(() => import('./pages/QuickScanPage').then((m) => ({ default: m.QuickScanPage })));
+const SubscriptionPage = lazy(() => import('./pages/SubscriptionPage').then((m) => ({ default: m.SubscriptionPage })));
+const LocationsPage = lazy(() => import('./pages/LocationsPage').then((m) => ({ default: m.LocationsPage })));
+const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const PluginStorePage = lazy(() => import('./pages/PluginStorePage').then((m) => ({ default: m.PluginStorePage })));
+const MyPluginsPage = lazy(() => import('./pages/MyPluginsPage').then((m) => ({ default: m.MyPluginsPage })));
+const ReviewPage = lazy(() => import('./pages/public/ReviewPage').then((m) => ({ default: m.ReviewPage })));
+const ConnectPage = lazy(() => import('./pages/public/ConnectPage').then((m) => ({ default: m.ConnectPage })));
+const ClaimQrPage = lazy(() => import('./pages/public/ClaimQrPage').then((m) => ({ default: m.ClaimQrPage })));
+const MenuPage = lazy(() => import('./pages/public/MenuPage').then((m) => ({ default: m.MenuPage })));
+const QuickRevisitPage = lazy(() => import('./pages/QuickRevisitPage').then((m) => ({ default: m.QuickRevisitPage })));
+const CrmBusinessProfilePage = lazy(() => import('./pages/crm/CrmBusinessProfilePage').then((m) => ({ default: m.CrmBusinessProfilePage })));
+const CrmCustomerDetailPage = lazy(() => import('./pages/crm/CrmCustomerDetailPage').then((m) => ({ default: m.CrmCustomerDetailPage })));
+const CrmCustomerEditPage = lazy(() => import('./pages/crm/CrmCustomerEditPage').then((m) => ({ default: m.CrmCustomerEditPage })));
+const CrmCustomerFormPage = lazy(() => import('./pages/crm/CrmCustomerFormPage').then((m) => ({ default: m.CrmCustomerFormPage })));
+const CrmCustomersPage = lazy(() => import('./pages/crm/CrmCustomersPage').then((m) => ({ default: m.CrmCustomersPage })));
+const CrmFollowUpFormPage = lazy(() => import('./pages/crm/CrmFollowUpFormPage').then((m) => ({ default: m.CrmFollowUpFormPage })));
+const CrmFollowUpsPage = lazy(() => import('./pages/crm/CrmFollowUpsPage').then((m) => ({ default: m.CrmFollowUpsPage })));
+const CrmHomePage = lazy(() => import('./pages/crm/CrmHomePage').then((m) => ({ default: m.CrmHomePage })));
+const CrmInvoicesPage = lazy(() => import('./pages/crm/CrmInvoicesPage').then((m) => ({ default: m.CrmInvoicesPage })));
+const CrmQuotationsPage = lazy(() => import('./pages/crm/CrmQuotationsPage').then((m) => ({ default: m.CrmQuotationsPage })));
+const CrmMorePage = lazy(() => import('./pages/crm/CrmMorePage').then((m) => ({ default: m.CrmMorePage })));
+const CrmNoteFormPage = lazy(() => import('./pages/crm/CrmNoteFormPage').then((m) => ({ default: m.CrmNoteFormPage })));
+const CrmOnboardingPage = lazy(() => import('./pages/crm/CrmOnboardingPage').then((m) => ({ default: m.CrmOnboardingPage })));
+const CrmPaymentFormPage = lazy(() => import('./pages/crm/CrmPaymentFormPage').then((m) => ({ default: m.CrmPaymentFormPage })));
+const CrmProductsPage = lazy(() => import('./pages/crm/CrmProductsPage').then((m) => ({ default: m.CrmProductsPage })));
+const CrmQuotationFormPage = lazy(() => import('./pages/crm/CrmQuotationFormPage').then((m) => ({ default: m.CrmQuotationFormPage })));
+const CrmReportsPage = lazy(() => import('./pages/crm/CrmReportsPage').then((m) => ({ default: m.CrmReportsPage })));
+const CrmSaleFormPage = lazy(() => import('./pages/crm/CrmSaleFormPage').then((m) => ({ default: m.CrmSaleFormPage })));
+const CrmSalesPage = lazy(() => import('./pages/crm/CrmSalesPage').then((m) => ({ default: m.CrmSalesPage })));
+const CrmSearchPage = lazy(() => import('./pages/crm/CrmSearchPage').then((m) => ({ default: m.CrmSearchPage })));
+const CrmSettingsPage = lazy(() => import('./pages/crm/CrmSettingsPage').then((m) => ({ default: m.CrmSettingsPage })));
+const CrmTeamPage = lazy(() => import('./pages/crm/CrmTeamPage').then((m) => ({ default: m.CrmTeamPage })));
+const GuidesPage = lazy(() => import('./pages/GuidesPage').then((m) => ({ default: m.GuidesPage })));
+const GuideArticlePage = lazy(() => import('./pages/GuideArticlePage').then((m) => ({ default: m.GuideArticlePage })));
+const LegalDocumentPage = lazy(() => import('./pages/LegalDocumentPage').then((m) => ({ default: m.LegalDocumentPage })));
+const CounterSaleShell = lazy(() => import('./pages/counter-sale/CounterSaleShell').then((m) => ({ default: m.CounterSaleShell })));
+const CounterSaleHomePage = lazy(() => import('./pages/counter-sale/CounterSaleHomePage').then((m) => ({ default: m.CounterSaleHomePage })));
+const CounterSaleLoginPage = lazy(() => import('./pages/counter-sale/CounterSaleLoginPage').then((m) => ({ default: m.CounterSaleLoginPage })));
+const CounterSaleLinkPage = lazy(() => import('./pages/counter-sale/CounterSaleLinkPage').then((m) => ({ default: m.CounterSaleLinkPage })));
+const ImpersonatePage = lazy(() => import('./pages/ImpersonatePage').then((m) => ({ default: m.ImpersonatePage })));
+
+class PageBoundary extends Component<{ children: ReactNode }> {
+  state = { failed: false };
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-md px-5 py-16">
+        <h1 role="alert" className="text-xl font-bold">This page couldn’t load</h1>
+        <p className="mt-2 text-sm text-muted">Check your connection and try again.</p>
+        <button className="mt-5 min-h-11 rounded-lg bg-brand px-4 text-white" onClick={() => window.location.reload()}>
+          Reload page
+        </button>
+      </main>
+    );
+  }
+}
 
 function GuestOnly({ children }: { children: ReactNode }) {
   const { user, ready } = useAuth();
@@ -91,7 +119,7 @@ function RequireMerchantApp({ children }: { children: ReactNode }) {
   const { user, ready, impersonation } = useAuth();
   const location = useLocation();
   if (!ready) return <BootScreen />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash }} />;
   if (user.isSuperAdmin && !impersonation) {
     return <Navigate to="/admin" replace />;
   }
@@ -102,7 +130,7 @@ function RequireSuperAdmin({ children }: { children: ReactNode }) {
   const { user, ready, impersonation } = useAuth();
   const location = useLocation();
   if (!ready) return <BootScreen />;
-  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname }} />;
+  if (!user) return <Navigate to="/login" replace state={{ from: location.pathname + location.search + location.hash }} />;
   if (!user.emailVerified) return <Navigate to="/verify-email" replace />;
   if (!user.isSuperAdmin || impersonation) return <Navigate to="/app" replace />;
   return children;
@@ -121,7 +149,7 @@ function AdminMerchantRedirect() {
 
 function BootScreen() {
   return (
-    <div className="flex min-h-dvh items-center justify-center text-sm text-muted">Loading QuickReview…</div>
+    <div role="status" className="flex min-h-dvh items-center justify-center text-sm text-muted">Loading QuickReview…</div>
   );
 }
 
@@ -129,6 +157,8 @@ export default function App() {
   return (
     <>
       <SkipToMain />
+      <PageBoundary>
+      <Suspense fallback={<BootScreen />}>
       <Routes>
       <Route path="/" element={<PublicEntry />} />
       <Route
@@ -178,10 +208,36 @@ export default function App() {
         }
       >
         <Route index element={<DashboardPage />} />
+        <Route path="more" element={<MorePage />} />
         <Route path="quickreview" element={<QuickReviewPage />} />
         <Route path="quickcommerce" element={<QuickCommerceShell />}>
           <Route index element={<QuickMenuPage />} />
           <Route path="revisit" element={<QuickRevisitPage />} />
+          <Route
+            path="restaurant/live"
+            element={
+              <RequireRestaurantSuite>
+                <RestaurantLiveTablesPage />
+              </RequireRestaurantSuite>
+            }
+          />
+          <Route
+            path="restaurant/tables"
+            element={
+              <RequireRestaurantSuite>
+                <RestaurantManageTablesPage />
+              </RequireRestaurantSuite>
+            }
+          />
+          <Route path="restaurant/waiter" element={<RestaurantWaiterPage />} />
+          <Route
+            path="restaurant/settings"
+            element={
+              <RequireRestaurantSuite>
+                <RestaurantSettingsPage />
+              </RequireRestaurantSuite>
+            }
+          />
         </Route>
         <Route path="quickrevisit" element={<Navigate to="/app/quickcommerce/revisit" replace />} />
         <Route path="quickconnect" element={<QuickConnectPage />} />
@@ -250,7 +306,9 @@ export default function App() {
         <Route path="plugins" element={<AdminPluginsPage />} />
       </Route>
       <Route path="*" element={<PublicEntry />} />
-    </Routes>
+      </Routes>
+      </Suspense>
+      </PageBoundary>
     </>
   );
 }

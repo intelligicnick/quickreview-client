@@ -1,4 +1,8 @@
-import { ExternalLink } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { ExternalLink, RefreshCw } from 'lucide-react';
+import { api } from '../../lib/api';
+import { Button, ErrorState, LoadingState, Segmented, useIsMobile } from '../ui';
+import { caption, cardClass, sectionTitle } from './review-data';
 
 export type ReviewGrowthPoint = {
   date: string;
@@ -18,164 +22,135 @@ export type ReviewGrowthData = {
   points: ReviewGrowthPoint[];
 };
 
-function formatStarted(iso: string): string {
-  return new Date(iso).toLocaleDateString(undefined, {
-    day: 'numeric',
-    month: 'short',
-    year: 'numeric',
-  });
-}
+type Range = '7' | '30' | '90' | 'all';
+const RANGES: { id: Range; label: string }[] = [
+  { id: '7', label: '7 days' },
+  { id: '30', label: '30 days' },
+  { id: '90', label: '90 days' },
+  { id: 'all', label: 'All time' },
+];
 
-function incrementLabel(n: number | null): string {
-  if (n == null) return '—';
-  if (n === 0) return '0';
-  return n > 0 ? `+${n.toLocaleString()}` : n.toLocaleString();
-}
+const count = (n: number | null) => (n == null ? '—' : n.toLocaleString('en-IN'));
+const change = (n: number | null) => (n != null && n > 0 ? `+${count(n)}` : count(n));
+const formatDate = (iso: string) => new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short', year: 'numeric' });
+const dayLabel = (p: ReviewGrowthPoint) => (p.isBaseline ? formatDate(`${p.date}T00:00:00`) : p.label);
+const dayChange = (p: ReviewGrowthPoint) => (p.isBaseline ? 'Start' : change(p.dayIncrement));
 
-export function ReviewGrowthCard({ data }: { data: ReviewGrowthData }) {
-  const points = data.points;
-  const maxTotal = points.length ? Math.max(...points.map((p) => p.totalReviews)) : 0;
-  const minTotal = points.length ? Math.min(...points.map((p) => p.totalReviews)) : 0;
-  const span = Math.max(1, maxTotal - minTotal);
+export function ReviewGrowthCard({ locationId }: { locationId: string }) {
+  const mobile = useIsMobile();
+  const [range, setRange] = useState<Range>('30');
+  const [attempt, setAttempt] = useState(0);
+  const [data, setData] = useState<ReviewGrowthData | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [failed, setFailed] = useState(false);
 
-  if (!data.googleReviewUrl && !points.length) {
-    return (
-      <article className="rounded-2xl border border-line bg-white p-5">
-        <h3 className="font-bold">Review growth</h3>
-        <p className="mt-1 text-sm text-muted">
-          Connect your Google business on the QR &amp; link tab to track total review count over time.
-        </p>
-      </article>
-    );
-  }
+  useEffect(() => {
+    let cancelled = false;
+    setLoading(true);
+    setFailed(false);
+    api<ReviewGrowthData>(`/api/locations/${locationId}/quickreview/review-growth?range=${range}`)
+      .then((next) => !cancelled && setData(next), () => !cancelled && setFailed(true))
+      .finally(() => !cancelled && setLoading(false));
+    return () => {
+      cancelled = true;
+    };
+  }, [locationId, range, attempt]);
+
+  const reload = () => setAttempt((n) => n + 1);
+  const points = data?.points ?? [];
+  const totals = points.map((p) => p.totalReviews);
+  const min = Math.min(...totals);
+  const span = Math.max(1, Math.max(...totals) - min);
+  const connected = Boolean(data?.googleReviewUrl || points.length);
+  const every = Math.ceil(points.length / (mobile ? 5 : 12));
+
+  const maps = data?.googleMapsUrl && (
+    <a href={data.googleMapsUrl} target="_blank" rel="noreferrer" className="ui-btn max-md:min-h-12! max-md:flex-1 max-md:px-2!">
+      <ExternalLink aria-hidden size={mobile ? 18 : 16} /> Google Maps
+    </a>
+  );
+  const refresh = points.length < 2 && (
+    <Button variant="secondary" className="max-md:flex-1" loading={loading} onClick={reload}>
+      {!loading && <RefreshCw aria-hidden />} Refresh
+    </Button>
+  );
+  const pending = !points.length
+    ? ['Checking Google for your review count', 'The growth chart starts once we have two daily counts. Refresh in a moment.']
+    : ['Your growth chart starts tomorrow', 'We check your Google review count once a day.'];
 
   return (
-    <article className="rounded-2xl border border-line bg-white p-5">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h3 className="font-bold">Review growth</h3>
-          <p className="mt-0.5 text-sm text-muted">
-            Track how your Google review count grows day by day.
-          </p>
-          {data.trackingStartedAt ? (
-            <p className="mt-2 text-sm text-ink">
-              <span className="font-semibold">Started tracking:</span>{' '}
-              {formatStarted(data.trackingStartedAt)}
-              {data.startedReviewCount != null ? (
-                <span className="text-muted">
-                  {' '}
-                  · {data.startedReviewCount.toLocaleString()} reviews then
-                </span>
-              ) : null}
-            </p>
-          ) : null}
+    <section className={`${cardClass} flex flex-col gap-3 p-4 md:gap-4 md:p-5`}>
+      <div className="flex flex-wrap items-center gap-3">
+        <div className="min-w-0 flex-[1_1_240px]">
+          <h2 className={sectionTitle}>Published Google reviews</h2>
+          <p className={caption}>The count shown on your Google profile, checked daily</p>
         </div>
-        <div className="flex flex-wrap items-end gap-6 text-right">
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Total reviews</p>
-            <p className="text-2xl font-extrabold tabular-nums text-ink">
-              {data.totalReviews != null ? data.totalReviews.toLocaleString() : '—'}
-            </p>
-          </div>
-          <div>
-            <p className="text-[10px] font-bold uppercase tracking-wide text-muted">Net gained</p>
-            <p className="text-2xl font-extrabold tabular-nums text-brand">
-              {data.netGained != null ? incrementLabel(data.netGained) : '—'}
-            </p>
-          </div>
-          {data.googleMapsUrl ? (
-            <a
-              href={data.googleMapsUrl}
-              target="_blank"
-              rel="noreferrer"
-              className="inline-flex items-center gap-1 text-sm font-semibold text-brand hover:underline"
-            >
-              Google Maps
-              <ExternalLink className="h-3.5 w-3.5" aria-hidden />
-            </a>
-          ) : null}
-        </div>
+        {points.length > 0 && <Segmented aria-label="Date range for Google reviews" value={range} onChange={setRange} options={RANGES} className="max-md:w-full max-md:[&>button]:px-1.5" />}
+        {!mobile && maps}
       </div>
 
-      {points.length >= 2 ? (
-        <>
-          <div className="mt-8 flex h-52 items-end gap-2 sm:gap-3" role="img" aria-label="Review count by day">
-            {points.map((point) => {
-              const heightPct = 12 + ((point.totalReviews - minTotal) / span) * 88;
-              return (
-                <div key={point.date} className="flex min-w-0 flex-1 flex-col items-center justify-end gap-1">
-                  <span className="text-[10px] font-bold tabular-nums text-ink sm:text-xs">
-                    {point.totalReviews.toLocaleString()}
-                  </span>
-                  <div
-                    className="w-full max-w-[3rem] rounded-t-lg bg-brand/80"
-                    style={{ height: `${heightPct}%` }}
-                  />
-                  <span className="max-w-full truncate text-center text-[9px] font-semibold text-muted sm:text-[10px]">
-                    {point.isBaseline ? 'Start' : point.label}
-                  </span>
-                </div>
-              );
-            })}
-          </div>
-
-          <div className="mt-6 overflow-x-auto">
-            <table className="w-full min-w-[280px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-line text-xs font-semibold uppercase tracking-wide text-muted">
-                  <th className="py-2 pr-3">Day</th>
-                  <th className="py-2 pr-3 text-right">Total reviews</th>
-                  <th className="py-2 text-right">Day change</th>
-                </tr>
-              </thead>
-              <tbody>
-                {points.map((point) => (
-                  <tr key={`row-${point.date}`} className="border-b border-line/60">
-                    <td className="py-2 pr-3 font-medium text-ink">
-                      {point.isBaseline ? formatStarted(`${point.date}T00:00:00.000Z`) : point.label}
-                    </td>
-                    <td className="py-2 pr-3 text-right tabular-nums">{point.totalReviews.toLocaleString()}</td>
-                    <td className="py-2 text-right tabular-nums font-semibold text-brand">
-                      {point.isBaseline ? 'Baseline' : incrementLabel(point.dayIncrement)}
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      ) : points.length === 1 ? (
-        <div className="mt-6 flex h-[180px] flex-col items-center justify-center rounded-[10px] border border-dashed border-line bg-surface-2 px-4 text-center">
-          <span className="mb-3 h-2.5 w-2.5 rounded-full bg-brand" aria-hidden />
-          <p className="max-w-sm text-sm text-muted">
-            Your growth line starts tomorrow — we check your Google review count once a day.
-          </p>
-          <div className="mt-6 w-full overflow-x-auto">
-            <table className="w-full min-w-[280px] text-left text-sm">
-              <thead>
-                <tr className="border-b border-line text-xs font-semibold uppercase tracking-wide text-muted">
-                  <th className="py-2 pr-3">Day</th>
-                  <th className="py-2 pr-3 text-right">Total reviews</th>
-                  <th className="py-2 text-right">Change</th>
-                </tr>
-              </thead>
-              <tbody>
-                <tr className="border-b border-line/60">
-                  <td className="py-2 pr-3 font-medium text-ink">
-                    {formatStarted(`${points[0].date}T00:00:00.000Z`)}
-                  </td>
-                  <td className="py-2 pr-3 text-right tabular-nums">{points[0].totalReviews.toLocaleString('en-IN')}</td>
-                  <td className="py-2 text-right text-sm font-semibold text-muted">Baseline</td>
-                </tr>
-              </tbody>
-            </table>
-          </div>
-        </div>
+      {failed ? (
+        <ErrorState title="Google review count didn’t load" onRetry={reload} />
+      ) : !data ? (
+        <LoadingState label="Loading Google reviews" rows={2} />
+      ) : !connected ? (
+        <p className="text-sm/5 text-muted">Connect your Google business on the {mobile ? 'Share' : 'QR & link'} tab to track your review count over time.</p>
       ) : (
-        <p className="mt-6 text-sm text-muted">
-          Checking Google for your review count — refresh this page in a moment.
-        </p>
+        <div aria-busy={loading} className="flex flex-col gap-3 md:gap-4">
+          {(!mobile || data.totalReviews != null) && (
+            <div className="flex flex-wrap items-center gap-x-12 gap-y-4 rounded-lg bg-paper p-4 md:p-5">
+              {[['Total reviews', count(data.totalReviews)], ['Net gained', change(data.netGained)]].map(([label, value]) => (
+                <div key={label}>
+                  <p className={caption}>{label}</p>
+                  <p className="text-2xl/8 font-semibold tabular-nums">{value}</p>
+                </div>
+              ))}
+              {points.length < 2 ? (
+                <>
+                  <div className="flex-[1_1_280px]">
+                    <p className="text-sm/5 font-semibold">{pending[0]}</p>
+                    <p className={caption}>{pending[1]}</p>
+                  </div>
+                  {!mobile && refresh}
+                </>
+              ) : data.trackingStartedAt && (
+                <p className={`flex-[1_1_240px] ${caption}`}>
+                  Started tracking on {formatDate(data.trackingStartedAt)}
+                  {data.startedReviewCount != null && `, with ${count(data.startedReviewCount)} reviews`}.
+                </p>
+              )}
+            </div>
+          )}
+          {mobile && data.totalReviews == null && <p className="text-sm/5 text-muted">{pending[0]}. Refresh in a moment.</p>}
+          {mobile && (refresh || maps) && <div className="flex gap-2">{refresh}{maps}</div>}
+
+          {points.length >= 2 && (
+            <div role="img" aria-label={`Review count from ${count(totals[0])} to ${count(totals[totals.length - 1])}`} className="flex h-44 items-end gap-0.5 sm:gap-1.5">
+              {points.map((p, i) => (
+                <div key={p.date} title={`${dayLabel(p)}: ${count(p.totalReviews)}`} className="flex h-full min-w-0 flex-1 flex-col items-center justify-end gap-1 text-xs/4">
+                  {points.length <= (mobile ? 7 : 16) && <span className="font-medium tabular-nums">{count(p.totalReviews)}</span>}
+                  <div className="w-full max-w-12 rounded-t bg-brand" style={{ height: `${10 + ((p.totalReviews - min) / span) * 65}%` }} />
+                  <span className="h-4 whitespace-nowrap text-muted">{i % every === 0 ? (p.isBaseline ? 'Start' : p.label) : ''}</span>
+                </div>
+              ))}
+            </div>
+          )}
+          {points.length > 0 && (
+            <details open={points.length <= 8}>
+              <summary className="cursor-pointer py-3 text-sm/5 font-semibold text-body md:py-2">Daily counts</summary>
+              <ul aria-label="Daily Google review counts" className="max-h-96 divide-y divide-line overflow-y-auto rounded-lg border border-line text-sm/5 tabular-nums">
+                {points.map((p) => (
+                  <li key={p.date} className="flex items-center gap-3 px-4 py-2.5">
+                    <span className="min-w-0 flex-1">{dayLabel(p)}</span>
+                    <span className="text-body">{count(p.totalReviews)} reviews</span>
+                    <span className="w-14 text-right font-semibold">{dayChange(p)}</span>
+                  </li>
+                ))}
+              </ul>
+            </details>
+          )}
+        </div>
       )}
-    </article>
+    </section>
   );
 }

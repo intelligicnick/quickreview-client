@@ -51,3 +51,12 @@ export const DEAL_STAGE_LABELS: Record<import('./types').DealStage, string> = {
   won: 'Won',
   lost: 'Lost',
 };
+
+export const DEAL_STAGES = Object.keys(DEAL_STAGE_LABELS) as import('./types').DealStage[];
+
+export const GOAL_LABELS: Record<import('./types').CrmProfile['goals'][number], string> = {
+  customers: 'Customers',
+  sales: 'Sales',
+  followups: 'Follow-ups',
+  payments: 'Payments',
+};

@@ -1,45 +1,30 @@
-import { ChevronRight, Package, FileText, BarChart3, Users, Settings, Building2 } from 'lucide-react';
-import { Link } from 'react-router-dom';
-import { CrmSubpage } from '../../components/crm/CrmSubpage';
-import { catalogLabel, salesLabel } from '../../lib/crm/terminology';
+import { Building2, ChartColumn, Package, Settings, ShoppingCart, UsersRound } from 'lucide-react';
+import { CrmTabPage } from '../../components/crm/CrmSubpage';
+import { CrmList, IconTile } from '../../components/crm/CrmUi';
+import { ListRow, Panel } from '../../components/ui';
 import { useCrm } from '../../lib/crm/context';
-
-const LINKS = [
-  { to: '/app/quickcrm/products', labelKey: 'catalog' as const, icon: Package, desc: 'Prices & units' },
-  { to: '/app/quickcrm/follow-ups', label: 'Follow-ups', icon: FileText, desc: 'Calls & reminders' },
-  { to: '/app/quickcrm/sales', label: 'Sales pipeline', icon: FileText, desc: 'Deal stages' },
-  { to: '/app/quickcrm/reports', label: 'Reports', icon: BarChart3, desc: 'Simple numbers' },
-  { to: '/app/quickcrm/team', label: 'Team', icon: Users, desc: 'Coming soon' },
-  { to: '/app/quickcrm/settings', label: 'Settings', icon: Settings, desc: 'Preferences' },
-  { to: '/app/quickcrm/business', label: 'Business profile', icon: Building2, desc: 'Your business' },
-];
+import { crmPath } from '../../lib/crm/paths';
+import { catalogLabel, salesLabel } from '../../lib/crm/terminology';
 
 export function CrmMorePage() {
-  const { state } = useCrm();
-  const bt = state.profile?.businessType;
-
+  const type = useCrm().state.profile?.businessType;
+  const links = [
+    { to: 'sales', label: salesLabel(type), icon: ShoppingCart, desc: 'Deal stages and money due' },
+    { to: 'products', label: catalogLabel(type), icon: Package, desc: 'Prices from your QuickPick catalogue' },
+    { to: 'reports', label: 'Reports', icon: ChartColumn, desc: 'Revenue, customers and follow-ups' },
+    { to: 'team', label: 'Team', icon: UsersRound, desc: 'Coming soon' },
+    { to: 'settings', label: 'Settings', icon: Settings, desc: 'Backup and preferences' },
+    { to: 'business', label: 'Business profile', icon: Building2, desc: 'Details from your CRM setup' },
+  ];
   return (
-    <CrmSubpage title="More" description="Catalog, pipeline, reports, and workspace settings.">
-      <ul className="divide-y divide-line overflow-hidden rounded-2xl border border-line bg-white">
-        {LINKS.map((item) => {
-          const label = item.labelKey === 'catalog' ? catalogLabel(bt) : item.label ?? '';
-          return (
-            <li key={item.to}>
-              <Link to={item.to} className="flex min-h-14 items-center gap-3 px-4 py-3 hover:bg-paper">
-                <item.icon className="h-5 w-5 text-brand" aria-hidden />
-                <div className="min-w-0 flex-1">
-                  <p className="font-semibold">{label}</p>
-                  <p className="text-xs text-muted">{item.desc}</p>
-                </div>
-                <ChevronRight className="h-5 w-5 text-muted" aria-hidden />
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
-      <p className="text-center text-xs text-muted">
-        {salesLabel(bt)} · Customers · Follow-ups — one simple CRM
-      </p>
-    </CrmSubpage>
+    <CrmTabPage title="More in CRM">
+      <Panel flush className="md:max-w-2xl">
+        <CrmList label="More CRM pages">
+          {links.map(({ to, label, icon: Icon, desc }) => (
+            <ListRow key={to} to={crmPath(to)} leading={<IconTile><Icon /></IconTile>} title={label} subtitle={desc} />
+          ))}
+        </CrmList>
+      </Panel>
+    </CrmTabPage>
   );
 }

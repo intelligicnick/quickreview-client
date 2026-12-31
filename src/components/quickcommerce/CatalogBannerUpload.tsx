@@ -1,74 +1,64 @@
-import { useRef } from 'react';
+import { useRef, useState } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
 import { api, apiForm } from '../../lib/api';
+import { Alert, Button, ConfirmDialog } from '../ui';
+import { useMutation } from './catalog-ui';
 
 type Props = {
   locationId: string;
   bannerUrl: string | null;
-  onUpdated: () => void | Promise<void>;
+  onUpdated: (message?: string) => void | Promise<void>;
 };
 
 export function CatalogBannerUpload({ locationId, bannerUrl, onUpdated }: Props) {
   const inputRef = useRef<HTMLInputElement>(null);
+  const [removing, setRemoving] = useState(false);
+  const { busy, error, setError, run } = useMutation();
 
-  async function upload(file: File) {
-    const form = new FormData();
-    form.set('image', file);
-    await apiForm(`/api/locations/${locationId}/quickmenu/banner`, form);
-    await onUpdated();
-  }
-
-  async function remove() {
-    await api(`/api/locations/${locationId}/quickmenu/banner`, { method: 'DELETE' });
-    await onUpdated();
+  async function update(file?: File) {
+    if (file && file.size > 25 * 1024 * 1024) {
+      setError('Choose an image no larger than 25 MB.');
+      return;
+    }
+    const path = `/api/locations/${locationId}/quickmenu/banner`;
+    await run(async () => {
+      if (file) {
+        const form = new FormData();
+        form.set('image', file);
+        await apiForm(path, form);
+      } else {
+        await api(path, { method: 'DELETE' });
+      }
+      await onUpdated(file ? 'Banner updated' : 'Banner removed');
+    }, 'Couldn’t update your banner. Please try again.');
+    setRemoving(false);
   }
 
   return (
-    <div className="rounded-2xl border border-line bg-white p-4">
-      <p className="font-semibold text-ink">Storefront banner</p>
-      <p className="mt-1 text-sm text-muted">
-        Shown at the top of your guest catalogue. Use a wide image (e.g. 1200×400).
-      </p>
-      <div className="mt-3 overflow-hidden rounded-xl border border-line bg-paper">
-        {bannerUrl ? (
-          <img src={bannerUrl} alt="" className="aspect-[3/1] w-full object-cover" />
-        ) : (
-          <div className="flex aspect-[3/1] items-center justify-center text-sm text-muted">
-            No banner yet
-          </div>
-        )}
-      </div>
-      <div className="mt-3 flex flex-wrap gap-2">
-        <input
-          ref={inputRef}
-          type="file"
-          accept="image/jpeg,image/png,image/webp"
-          className="hidden"
+    <div className="flex flex-col gap-3">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        {bannerUrl && <img src={bannerUrl} alt="Current banner" className="aspect-[3/1] w-full shrink-0 rounded-lg object-cover sm:w-48" />}
+        <div className="min-w-0 flex-1">
+          <h3 className="font-semibold text-ink">Banner</h3>
+          <p className="text-[13px]/[19px] text-muted">Shown at the top of your guest page. Use a wide image, such as 1200×400, up to 25 MB.</p>
+        </div>
+        <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" className="hidden" aria-label="Choose banner image"
           onChange={(e) => {
             const file = e.target.files?.[0];
             e.target.value = '';
-            if (file) void upload(file);
-          }}
-        />
-        <button
-          type="button"
-          onClick={() => inputRef.current?.click()}
-          className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-semibold text-ink hover:border-brand/40"
-        >
-          <ImagePlus className="h-4 w-4" aria-hidden />
-          {bannerUrl ? 'Replace banner' : 'Upload banner'}
-        </button>
-        {bannerUrl ? (
-          <button
-            type="button"
-            onClick={() => void remove()}
-            className="inline-flex min-h-10 items-center gap-1.5 rounded-xl border border-line px-3 text-sm font-semibold text-red-700 hover:bg-red-50"
-          >
-            <Trash2 className="h-4 w-4" aria-hidden />
-            Remove
-          </button>
-        ) : null}
+            if (file) void update(file);
+          }} />
+        <div className="flex shrink-0 flex-wrap gap-2">
+          <Button variant="secondary" size="sm" loading={busy && !removing} onClick={() => inputRef.current?.click()}>
+            {!busy && <ImagePlus aria-hidden />}{busy && !removing ? 'Uploading…' : bannerUrl ? 'Replace' : 'Upload banner'}
+          </Button>
+          {bannerUrl && <Button variant="ghost" size="sm" disabled={busy} onClick={() => setRemoving(true)}><Trash2 aria-hidden />Remove</Button>}
+        </div>
       </div>
+      {error && <Alert variant="error">{error}</Alert>}
+      <ConfirmDialog open={removing} title="Remove the banner?" confirmLabel="Remove" busy={busy} onConfirm={() => void update()} onClose={() => setRemoving(false)}>
+        Guests will see a plain header until you upload another banner.
+      </ConfirmDialog>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import { useState, type FormEvent, type ReactNode } from 'react';
-import { Eye, EyeOff } from 'lucide-react';
+import { Eye, EyeOff, LockKeyhole } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { BrandMark } from './BrandMark';
 
@@ -79,6 +79,9 @@ export function Field({ label, children }: { label: string; children: ReactNode 
 export const inputClass =
   'min-h-12 w-full min-w-0 rounded-xl border border-slate-300 bg-white px-3.5 py-2.5 text-base font-normal text-ink placeholder:text-slate-400 outline-none ring-brand/20 focus:border-brand focus:ring-4 sm:text-sm';
 
+export const loginInputClass =
+  'min-h-[52px] w-full min-w-0 rounded-xl border border-slate-300 bg-white py-3 pl-12 text-base font-normal text-ink placeholder:text-muted outline-none transition-shadow hover:border-slate-400 focus:border-brand focus:ring-4 focus:ring-brand/15';
+
 export function PasswordField({ current = false }: { current?: boolean }) {
   const [visible, setVisible] = useState(false);
   const Icon = visible ? EyeOff : Eye;
@@ -87,17 +90,19 @@ export function PasswordField({ current = false }: { current?: boolean }) {
       <div className="flex flex-wrap items-baseline justify-between gap-x-2 text-sm font-semibold">
         <label htmlFor="auth-password">{current ? 'Password' : 'New password'}</label>
         {current && (
-          <Link className="text-brand hover:underline" to="/forgot-password">
+          <Link className="-my-2 py-2 text-brand hover:underline" to="/forgot-password">
             Forgot password?
           </Link>
         )}
       </div>
       <div className="relative mt-2">
+        {current && <LockKeyhole size={19} className="pointer-events-none absolute top-1/2 left-4 -translate-y-1/2 text-muted" aria-hidden />}
         <input
           id="auth-password"
-          className={inputClass + ' pr-12'}
+          className={(current ? loginInputClass : inputClass) + ' pr-12'}
           name="password"
           type={visible ? 'text' : 'password'}
+          placeholder={current ? 'Enter your password' : undefined}
           autoComplete={current ? 'current-password' : 'new-password'}
           required
           minLength={current ? undefined : 8}

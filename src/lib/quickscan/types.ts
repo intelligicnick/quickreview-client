@@ -68,4 +68,9 @@ export type QuickScanHistoryRow = {
   id: string;
   scannedAt: string;
   contact: QuickScanContact;
+  /** Absent on scans saved before history was kept per business. */
+  businessId?: string;
+  customerId?: string;
+  cloudId?: string;
+  note?: string;
 };

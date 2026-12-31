@@ -1,3 +1,6 @@
+import { Image as ImageIcon } from 'lucide-react';
+import { useState } from 'react';
+import { cn } from '../../lib/cn';
 import { marketplaceImageSrc } from '../../lib/marketplace-image';
 
 type ProductLike = {
@@ -47,5 +50,31 @@ export function MarketplaceProductPhoto({
       alt=""
       className={`${aspect} w-full rounded-xl bg-paper object-contain ${className}`}
     />
+  );
+}
+
+/** Fixed-size photo frame for the merchant catalogue. `thumb` drops the caption. */
+export function ProductPhotoFrame({ product, thumb, className }: { product: ProductLike; thumb?: boolean; className?: string }) {
+  const src = marketplaceImageSrc(product.imageUrl, product.name);
+  const [failed, setFailed] = useState<string | null>(null);
+  const missing = !src ? 'Photo coming soon' : failed === src ? 'Photo unavailable' : null;
+  return (
+    <div
+      className={cn(
+        'flex shrink-0 flex-col items-center justify-center gap-1.5 overflow-hidden text-[13px]/[19px] text-body',
+        thumb ? 'rounded-md' : 'rounded-lg',
+        missing ? 'bg-paper' : thumb ? 'border border-line bg-white' : 'bg-(--color-table-header) p-2.5',
+        className,
+      )}
+    >
+      {missing ? (
+        <>
+          <ImageIcon size={20} aria-hidden className="text-muted" />
+          <span className={thumb ? 'sr-only' : undefined}>{missing}</span>
+        </>
+      ) : (
+        <img src={src!} alt="" onError={() => setFailed(src)} className="size-full min-h-0 rounded-sm object-contain" />
+      )}
+    </div>
   );
 }

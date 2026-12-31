@@ -15,7 +15,7 @@ export function LegalDocumentPage({ docId }: Props) {
   return (
     <div className="min-h-dvh bg-white text-ink">
       <LandingNav />
-      <main className="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-3xl px-4 py-10 sm:px-6 sm:py-14">
         <Link to="/" className="inline-flex items-center gap-1.5 text-sm font-semibold text-brand hover:underline">
           <ArrowLeft className="h-4 w-4" aria-hidden />
           Home

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import { api, ApiError, getAccessToken } from '../../lib/api';
 import { counterSaleProvisionApi, CounterSaleApiError } from '../../lib/counter-sale-api';
 import {
@@ -74,31 +74,41 @@ export function AdminCounterSalePage() {
   const [loadError, setLoadError] = useState<string | null>(null);
   const [toast, setToast] = useState<string | null>(null);
 
+  const [loading, setLoading] = useState(true);
+  const sequence = useRef(0);
   const reload = useCallback(async () => {
-    const [agentRows, provisionRows] = await Promise.all([
+    const request = ++sequence.current;
+    setLoading(true);
+    const [agentRows, provisionRows] = await Promise.allSettled([
       api<ApiAgent[]>('/api/admin/counter-sale/agents'),
       api<ApiProvision[]>('/api/admin/counter-sale/provisions'),
     ]);
-    setAgents(agentRows.map(toAgent));
-    setLocations(provisionRows.map(toLocation));
-    setLoadError(null);
+    if (request !== sequence.current) return;
+
+    const errors: string[] = [];
+    if (agentRows.status === 'fulfilled') setAgents(agentRows.value.map(toAgent));
+    else errors.push(agentRows.reason instanceof ApiError ? agentRows.reason.message : 'Couldn’t load agents.');
+    if (provisionRows.status === 'fulfilled') setLocations(provisionRows.value.map(toLocation));
+    else errors.push(provisionRows.reason instanceof ApiError ? provisionRows.reason.message : 'Couldn’t load linked locations.');
+    setLoadError(errors.join(' ') || null);
+    setLoading(false);
   }, []);
 
-  useEffect(() => {
-    void reload().catch((err) => {
-      setLoadError(err instanceof ApiError ? err.message : 'Could not load counter sale data');
-    });
-  }, [reload]);
+  useEffect(() => { void reload(); }, [reload]);
 
   const agentAppUrl = `${window.location.origin}/counter-sale/`;
 
   return (
     <div className="space-y-4">
       {loadError ? (
-        <p className="rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-sm text-red-800">{loadError}</p>
+        <div role="alert" className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-800">
+          {loadError}
+          <button disabled={loading} className="min-h-11 font-semibold underline" onClick={() => void reload()}>Retry</button>
+        </div>
       ) : null}
+      {loading && <p role="status" className="text-sm text-muted">Refreshing counter sales…</p>}
       {toast ? (
-        <p className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{toast}</p>
+        <p role="status" className="rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-900">{toast}</p>
       ) : null}
       <CounterSalePage
         agents={agents}

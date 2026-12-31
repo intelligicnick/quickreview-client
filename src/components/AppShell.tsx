@@ -5,23 +5,31 @@ import {
   QrCode,
   Settings,
   ShoppingBag,
+  Store,
   Star,
   IdCard,
   Palette,
   ScanLine,
+  UtensilsCrossed,
   Users,
-  X,
-  Search,
+  House, PanelLeftClose, PanelLeftOpen, Repeat, ChevronRight,
   Bell,
 } from 'lucide-react';
 import { CRM_BASE } from '../lib/crm/paths';
-import { useEffect, useMemo, useRef, useState, type ComponentType } from 'react';
-import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { useEffect, useMemo, useState, type ComponentType } from 'react';
+import { useRestaurantSuite } from '../hooks/useRestaurantSuite';
+import { Link, Outlet, useLocation } from 'react-router-dom';
 import { api } from '../lib/api';
+import { INBOX_READ_EVENT, loadReadMessages } from '../lib/inbox-read';
+import { loadDesignsLeft } from '../lib/location-workspace';
+import { BrandIcon } from './BrandIcon';
 import { BrandMark } from './BrandMark';
 import { ImpersonationBanner } from './ImpersonationBanner';
 import { LocationSwitcher } from './LocationSwitcher';
 import { AppAccountMenu } from './AppAccountMenu';
+import { MerchantSearch } from './MerchantSearch';
+import { useAuth } from '../lib/auth';
+import { initialsFromName } from '../lib/initials';
 import { useLocationContext } from '../lib/location-context';
 import { useLocationBillingSummary } from '../hooks/useLocationBillingSummary';
 
@@ -40,7 +48,7 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     items: [{ to: '/app', label: 'Dashboard', icon: LayoutDashboard, end: true }],
   },
   {
-    title: 'Get customers',
+    title: 'Grow your business',
     items: [
       { to: '/app/quickreview', label: 'QuickReview', icon: Star, matchPrefix: '/app/quickreview' },
       { to: '/app/quickconnect', label: 'QuickConnect', icon: IdCard },
@@ -48,25 +56,94 @@ const NAV_GROUPS: { title: string; items: NavItem[] }[] = [
     ],
   },
   {
-    title: 'Sell & follow up',
+    title: 'Sales and customers',
     items: [
-      { to: '/app/quickcommerce', label: 'QuickCommerce', icon: ShoppingBag, matchPrefix: '/app/quickcommerce' },
+      { to: '/app/quickcommerce', label: 'QuickPick', icon: ShoppingBag, matchPrefix: '/app/quickcommerce' },
       { to: CRM_BASE, label: 'CRM', icon: Users, matchPrefix: CRM_BASE },
       { to: '/app/quickscan', label: 'QuickScan', icon: ScanLine },
     ],
   },
   {
-    title: 'This location',
+    title: 'Business tools',
     items: [
       { to: '/app/qr', label: 'QR codes & standees', icon: QrCode },
-      { to: '/app/marketplace', label: 'Marketplace', icon: ShoppingBag, matchPrefix: '/app/marketplace' },
+      { to: '/app/marketplace', label: 'Marketplace', icon: Store, matchPrefix: '/app/marketplace' },
+    ],
+  },
+  {
+    title: 'Management',
+    items: [
       { to: '/app/subscription', label: 'Plans & billing', icon: CreditCard },
       { to: '/app/settings', label: 'Settings', icon: Settings },
     ],
   },
 ];
 
+const mobileTabs = [
+  { to: '/app', label: 'Home', icon: House },
+  { to: '/app/quickreview', label: 'Reviews', icon: Star },
+  { to: '/app/quickcommerce', label: 'Catalogue', icon: ShoppingBag },
+  { to: CRM_BASE, label: 'CRM', icon: Users },
+  { to: '/app/more', label: 'More', icon: Menu },
+];
+
+export function MorePage() {
+  const { user } = useAuth();
+  const { selected } = useLocationContext();
+  const { active } = useRestaurantSuite(selected?.id ?? null);
+  const [designs, setDesigns] = useState<string | null>(null);
+  useEffect(() => {
+    let cancelled = false;
+    setDesigns(null);
+    if (selected?.id) void loadDesignsLeft(selected.id).then((text) => { if (!cancelled) setDesigns(text); });
+    return () => { cancelled = true; };
+  }, [selected?.id]);
+  const groups: NavItem[][] = [
+    [NAV_GROUPS[1]!.items[1]!, NAV_GROUPS[1]!.items[2]!, NAV_GROUPS[2]!.items[2]!],
+    [{ to: '/app/quickcommerce/revisit', label: 'Quick Revisit', icon: Repeat }, ...NAV_GROUPS[3]!.items],
+    ...(active ? [restaurantLinks] : []),
+    NAV_GROUPS[4]!.items,
+  ];
+  const hints: Record<string, string> = {
+    QuickConnect: 'Business card', QuickDesign: designs ?? 'Make a poster', QuickScan: 'Scan cards, save to CRM',
+    'Quick Revisit': 'Visit rewards for returning guests',
+  };
+  const row = 'flex min-h-15 items-center gap-3 px-4 py-3 hover:bg-paper focus-visible:-outline-offset-2';
+  const hint = 'block text-[13px] leading-[19px] font-normal text-muted';
+  return (
+    <div className="mx-auto w-full max-w-xl space-y-3">
+      <h1 className="hidden text-2xl font-semibold md:block">More</h1>
+      {groups.map((group) => (
+        <div key={group[0]!.to} className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white">
+          {group.map(({ to, label, icon: Icon }) => (
+            <Link to={to} key={to} className={row}>
+              <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-paper text-body"><Icon className="size-[18px]" /></span>
+              <span className="min-w-0 flex-1 font-semibold">{label.replace('&', 'and')}{hints[label] && <span className={hint}>{hints[label]}</span>}</span>
+              <ChevronRight size={18} className="text-muted" aria-hidden />
+            </Link>
+          ))}
+        </div>
+      ))}
+      {user && <Link to="/app/settings?tab=account" className={`${row} rounded-xl border border-line bg-white px-5 py-3.5`}>
+        <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-blue-50 text-sm font-semibold text-brand-dark">{initialsFromName(user.name || user.email)}</span>
+        <span className="min-w-0 flex-1 truncate font-semibold">{user.name || user.email}<span className={hint}>Profile and sign out</span></span>
+        <ChevronRight size={18} className="text-muted" aria-hidden />
+      </Link>}
+    </div>
+  );
+}
+
+const restaurantLinks: NavItem[] = [
+  { to: '/app/quickcommerce/restaurant/live', label: 'Live tables', icon: UtensilsCrossed },
+  { to: '/app/quickcommerce/restaurant/settings', label: 'Restaurant settings', icon: UtensilsCrossed },
+];
+
 function navActive(pathname: string, item: NavItem, isActive: boolean) {
+  if (pathname.startsWith('/app/quickcommerce/restaurant')) {
+    return item.to === (pathname.endsWith('/settings')
+      ? '/app/quickcommerce/restaurant/settings'
+      : '/app/quickcommerce/restaurant/live');
+  }
   return (
     isActive ||
     (item.matchPrefix != null && pathname.startsWith(item.matchPrefix)) ||
@@ -74,27 +151,22 @@ function navActive(pathname: string, item: NavItem, isActive: boolean) {
       (pathname.startsWith('/app/marketplace') ||
         pathname === '/app/plugin-store' ||
         pathname === '/app/my-plugins')) ||
-    (item.to === '/app/quickcommerce' && pathname.startsWith('/app/quickmenu'))
+    (item.to === '/app/quickcommerce' &&
+      pathname.startsWith('/app/quickmenu'))
   );
 }
 
 export function AppShell() {
   const location = useLocation();
-  const navigate = useNavigate();
   const { selected, loadFailed, refresh } = useLocationContext();
   const { expiredCount, expiredLabel } = useLocationBillingSummary(selected?.id ?? null);
-  const menuButton = useRef<HTMLButtonElement>(null);
-  const closeButton = useRef<HTMLButtonElement>(null);
-  const [menuOpen, setMenuOpen] = useState(false);
+  const { active: restaurantSuiteActive } = useRestaurantSuite(selected?.id ?? null);
+  const [compact, setCompact] = useState(false);
   const [inboxCount, setInboxCount] = useState(0);
-  const [searchOpen, setSearchOpen] = useState(false);
-  const searchButton = useRef<HTMLButtonElement>(null);
-  const [searchDraft, setSearchDraft] = useState('');
-
-  useEffect(() => {
-    setMenuOpen(false);
-    setSearchOpen(false);
-  }, [location.pathname, location.search]);
+  const home = location.pathname === '/app' || location.pathname === '/app/';
+  const more = location.pathname === '/app/more';
+  const activeTab = home ? '/app' : mobileTabs.slice(1, 4).find(({ to }) =>
+    location.pathname === to || (to === CRM_BASE && location.pathname.startsWith(`${to}/`)))?.to ?? '/app/more';
 
   useEffect(() => {
     if (!selected?.id) {
@@ -102,153 +174,75 @@ export function AppShell() {
       return;
     }
     let cancelled = false;
-    void api<unknown[]>(`/api/locations/${selected.id}/inbox`)
-      .then((rows) => {
-        if (!cancelled) setInboxCount(rows.length);
+    let rows: { id: string }[] = [];
+    const count = () => {
+      const read = loadReadMessages(selected.id);
+      setInboxCount(rows.filter((row) => !read.includes(row.id)).length);
+    };
+    window.addEventListener(INBOX_READ_EVENT, count);
+    void api<{ id: string }[]>(`/api/locations/${selected.id}/inbox`)
+      .then((loaded) => {
+        if (cancelled) return;
+        rows = loaded;
+        count();
       })
       .catch(() => {
         if (!cancelled) setInboxCount(0);
       });
     return () => {
       cancelled = true;
+      window.removeEventListener(INBOX_READ_EVENT, count);
     };
   }, [selected?.id]);
 
-  useEffect(() => {
-    if (!menuOpen) return;
-    closeButton.current?.focus();
-    function onKey(event: KeyboardEvent) {
-      if (event.key === 'Escape') setMenuOpen(false);
-    }
-    document.body.style.overflow = 'hidden';
-    window.addEventListener('keydown', onKey);
-    return () => {
-      document.body.style.overflow = '';
-      menuButton.current?.focus();
-      window.removeEventListener('keydown', onKey);
-    };
-  }, [menuOpen]);
-
-  useEffect(() => {
-    const media = window.matchMedia('(min-width: 1024px)');
-    function onChange() {
-      if (media.matches) setMenuOpen(false);
-    }
-    media.addEventListener('change', onChange);
-    return () => media.removeEventListener('change', onChange);
-  }, []);
-
+  const messageCount = inboxCount === 50 ? '50+' : String(inboxCount);
   const navGroups = useMemo(() => {
     const base = NAV_GROUPS.map((group) => ({
       ...group,
       items: group.items.map((item) =>
         item.to === '/app/quickreview' && inboxCount > 0
-          ? { ...item, badge: `${inboxCount === 50 ? "50+" : inboxCount} messages` }
+          ? { ...item, badge: messageCount }
           : item,
       ),
     }));
-    return base;
-  }, [inboxCount]);
+    if (!restaurantSuiteActive) return base;
+    const restaurantGroup = { title: 'Restaurant', items: restaurantLinks };
+    const idx = base.findIndex((g) => g.title === 'Sales and customers');
+    if (idx < 0) return [...base, restaurantGroup];
+    return [...base.slice(0, idx + 1), restaurantGroup, ...base.slice(idx + 1)];
+  }, [inboxCount, messageCount, restaurantSuiteActive]);
+
+  const inboxLink = (
+    <Link
+      to="/app/quickreview?tab=inbox"
+      aria-label={inboxCount ? `Review inbox, ${messageCount} unread ${inboxCount === 1 ? 'message' : 'messages'}` : 'Review inbox'}
+      className="relative grid size-11 shrink-0 place-items-center rounded-lg text-body hover:bg-paper md:size-9"
+    >
+      <Bell size={20} className="md:size-4" aria-hidden />
+      {inboxCount > 0 && <span className="absolute top-2.5 right-2.5 size-2.5 rounded-full border-2 border-white bg-(--color-error) md:top-1.5 md:right-1.5" />}
+    </Link>
+  );
 
   return (
-    <div className="flex min-h-dvh flex-col bg-ground lg:flex-row">
-      <header inert={menuOpen} className="sticky top-0 z-30 w-full shrink-0 border-b border-line bg-white lg:hidden">
-        <div className="flex items-center justify-between gap-1 px-4 py-2 sm:px-6">
-          <Link to="/app" className="mr-auto min-w-0"><BrandMark /></Link>
-          <button
-            type="button"
-            ref={searchButton}
-            aria-label={searchOpen ? 'Close search' : 'Open search'}
-            aria-expanded={searchOpen}
-            onClick={() => setSearchOpen(open => !open)}
-            className="grid size-11 shrink-0 place-items-center rounded-xl text-body hover:bg-paper"
-          >
-            {searchOpen ? <X size={20} /> : <Search size={20} />}
-          </button>
-          <AppAccountMenu compact />
-          <button
-            ref={menuButton}
-            type="button"
-            aria-label="Open menu"
-            aria-expanded={menuOpen}
-            onClick={() => setMenuOpen(true)}
-            className="inline-flex h-11 w-11 items-center justify-center rounded-[10px] text-ink hover:bg-line-soft"
-          >
-            <Menu className="h-[18px] w-[18px] stroke-[1.8]" />
+    <div className="merchant-shell min-h-dvh bg-ground md:grid md:grid-cols-[auto_minmax(0,1fr)] md:content-start">
+      <ImpersonationBanner />
+      <aside data-compact={compact} className="sticky top-0 hidden h-dvh flex-col border-r border-line bg-white md:flex">
+        <div className={`flex items-center justify-between py-3 ${compact ? 'flex-col gap-1' : 'pr-3 pl-5'}`}>
+          <Link to="/app" aria-label="QuickReview dashboard">
+            {compact ? <BrandIcon className="size-8" /> : <BrandMark className="-my-1 h-10! max-w-32!" />}
+          </Link>
+          <button type="button" aria-label={compact ? 'Expand sidebar' : 'Collapse sidebar'} aria-expanded={!compact}
+            onClick={() => setCompact(!compact)} className="grid size-8 place-items-center rounded-lg text-body hover:bg-paper">
+            {compact ? <PanelLeftOpen size={16} /> : <PanelLeftClose size={16} />}
           </button>
         </div>
-        {(selected || searchOpen) && (
-          <div className="px-4 pb-3 sm:px-6">
-            {searchOpen ? (
-              <label className="relative block">
-                <span className="sr-only">Search CRM</span>
-                <Search
-                  className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted"
-                  aria-hidden
-                />
-                <input
-                  autoFocus
-                  type="search"
-                  placeholder="Search customers, quotes, sales"
-                  value={searchDraft}
-                  onChange={(event) => setSearchDraft(event.target.value)}
-                  onKeyDown={(event) => {
-                    if (event.key === 'Escape') {
-                      setSearchOpen(false);
-                      searchButton.current?.focus();
-                      return;
-                    }
-                    if (event.key !== 'Enter') return;
-                    const q = searchDraft.trim();
-                    if (!q) return;
-                    navigate(`${CRM_BASE}/search?q=${encodeURIComponent(q)}`);
-                    setSearchDraft('');
-                    setMenuOpen(false);
-                  }}
-                  className="w-full min-h-11 rounded-[10px] border border-[#CBD5E1] bg-white py-2 pl-9 pr-3 text-base text-ink"
-                />
-              </label>
-            ) : <LocationSwitcher variant="compact" />}
-          </div>
-        )}
-      </header>
-
-      {menuOpen ? (
-        <button
-          type="button"
-          tabIndex={-1}
-          aria-label="Close menu"
-          className="fixed inset-0 z-40 bg-ink/40 lg:hidden"
-          onClick={() => setMenuOpen(false)}
-        />
-      ) : null}
-
-      <aside
-        className={
-          menuOpen
-            ? 'fixed inset-y-0 left-0 z-50 flex w-[min(248px,88vw)] flex-col border-r border-line bg-white shadow-xl'
-            : 'sticky top-0 hidden h-dvh shrink-0 flex-col border-r border-line bg-white lg:flex lg:w-[248px]'
-        }
-      >
-        <div className="flex min-h-[73px] items-center justify-between px-4">
-          <BrandMark />
-          <button
-            type="button"
-            ref={closeButton}
-            aria-label="Close menu"
-            onClick={() => setMenuOpen(false)}
-            className="inline-flex h-10 w-10 items-center justify-center rounded-[10px] text-muted hover:bg-line-soft hover:text-ink lg:hidden"
-          >
-            <X className="h-[18px] w-[18px] stroke-[1.8]" />
-          </button>
-        </div>
-        <LocationSwitcher variant="sidebar" />
-        <nav className="flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pb-3" aria-label="App">
+        <LocationSwitcher variant={compact ? 'collapsed' : 'sidebar'} />
+        <nav className="merchant-nav flex min-h-0 flex-1 flex-col gap-4 overflow-y-auto px-3 pt-1 pb-5" aria-label="App">
           {navGroups.map((group) => (
             <div key={group.title}>
-              <p className="px-3 pb-1 text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">
-                {group.title}
-              </p>
+              {!compact && group.title !== 'Home' && (
+                <p className="px-2.5 pb-1.5 text-xs font-medium text-muted">{group.title}</p>
+              )}
               <div className="flex flex-col gap-0.5">
                 {group.items.map((item) => {
                   const routeMatch = item.end
@@ -259,18 +253,16 @@ export function AppShell() {
                     <Link
                       key={item.to}
                       to={item.to}
+                      title={compact ? item.label : undefined}
+                      aria-label={compact ? item.label : undefined}
                       aria-current={active ? 'page' : undefined}
-                      className={`flex min-h-11 items-center gap-2.5 rounded-[10px] px-3 py-2 text-sm font-medium ${
-                        active
-                          ? 'bg-blue-50 font-semibold text-brand-dark'
-                          : 'text-muted hover:bg-line-soft hover:text-ink'
-                      }`}
+                      className={`flex min-h-8.5 items-center gap-2.5 rounded-lg px-2.5 text-sm transition-colors ${compact ? 'justify-center' : ''} ${active ? 'bg-blue-50 font-semibold text-brand-dark' : 'font-medium text-body'}`}
                     >
-                      <item.icon className="h-[18px] w-[18px] shrink-0 stroke-[1.8]" />
-                      <span className="min-w-0 flex-1 leading-5">{item.label}</span>
-                      {item.badge ? (
-                        <span className="rounded-full bg-red-50 px-2 py-0.5 text-[11px] font-semibold text-red-700">
-                          {item.badge}
+                      <item.icon className={`size-[17px] shrink-0 ${active ? 'text-brand' : 'text-muted'}`} />
+                      {!compact && <span className="min-w-0 flex-1 leading-5">{item.label}</span>}
+                      {!compact && item.badge ? (
+                        <span className="rounded-full bg-blue-50 px-2 py-0.5 text-xs font-semibold text-brand-dark">
+                          {item.badge}<span className="sr-only">{inboxCount === 1 ? ' unread message' : ' unread messages'}</span>
                         </span>
                       ) : null}
                     </Link>
@@ -280,58 +272,28 @@ export function AppShell() {
             </div>
           ))}
         </nav>
-        {expiredCount > 0 && expiredLabel ? (
-          <div className="mx-3 mb-3 rounded-[10px] border border-amber-line bg-amber-50 p-3 text-xs text-amber-800">
+        {!compact && expiredCount > 0 && expiredLabel ? (
+          <div className="mx-3 mb-3 rounded-lg bg-amber-50 p-3 text-xs text-amber-800">
             <p className="font-semibold">Plan expired {expiredLabel}</p>
             <p className="mt-1">Renew to keep your QR codes and review page live.</p>
             <Link to="/app/subscription" className="mt-2 inline-block font-semibold text-amber-800 underline">
-              Renew plan →
+              Renew plan
             </Link>
           </div>
         ) : null}
       </aside>
 
-      <div inert={menuOpen} className="flex min-w-0 flex-1 flex-col">
-        <ImpersonationBanner />
-        <header className="hidden border-b border-line bg-white px-8 py-3.5 lg:block">
-          <div className="mx-auto flex max-w-[1200px] items-center gap-4">
-            <label className="relative min-w-0 max-w-md flex-1">
-              <span className="sr-only">Search</span>
-              <Search
-                className="pointer-events-none absolute left-3 top-1/2 h-[18px] w-[18px] -translate-y-1/2 text-muted stroke-[1.8]"
-                aria-hidden
-              />
-              <input
-                type="search"
-                placeholder="Search customers, quotes, sales"
-                value={searchDraft}
-                onChange={(event) => setSearchDraft(event.target.value)}
-                onKeyDown={(event) => {
-                  if (event.key !== 'Enter') return;
-                  const q = searchDraft.trim();
-                  if (!q) return;
-                  navigate(`${CRM_BASE}/search?q=${encodeURIComponent(q)}`);
-                  setSearchDraft('');
-                }}
-                className="w-full min-h-11 rounded-[10px] border border-[#CBD5E1] bg-white py-2 pl-10 pr-3 text-sm text-ink"
-              />
-            </label>
-            <div className="ml-auto flex shrink-0 items-center gap-4">
-              <Link
-                to="/app/quickreview?tab=inbox"
-                aria-label="Review inbox"
-                className="relative inline-flex h-11 w-11 shrink-0 items-center justify-center rounded-[10px] text-ink hover:bg-line-soft"
-              >
-                <Bell className="h-[18px] w-[18px] stroke-[1.8]" aria-hidden />
-                {inboxCount > 0 ? (
-                  <span className="absolute right-2 top-2 h-2 w-2 rounded-full bg-red-700" aria-hidden />
-                ) : null}
-              </Link>
-              <AppAccountMenu />
-            </div>
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className={`${home || more ? 'flex' : 'hidden md:flex'} min-h-14 items-center gap-1 border-b border-line bg-white pr-2 pl-4 md:gap-3 md:px-6 lg:px-8`}>
+          {home && <BrandMark className="mr-auto h-10! max-w-32! md:hidden" />}
+          {more && <h1 className="mr-auto text-[17px] font-semibold md:hidden">More</h1>}
+          <div className={more ? 'contents max-md:hidden' : 'contents'}><MerchantSearch restaurant={restaurantSuiteActive} /></div>
+          <div className="flex shrink-0 items-center md:ml-auto md:gap-3">
+            {inboxLink}
+            <div className="hidden md:block"><AppAccountMenu /></div>
           </div>
         </header>
-        <main id="main-content" tabIndex={-1} className="min-w-0 px-4 pt-5 pb-10 sm:px-6 sm:pt-6 lg:px-8 lg:pt-8 lg:pb-14">
+        <main id="main-content" tabIndex={-1} className="min-w-0 px-4 pt-4 pb-10 md:px-6 md:pt-7 lg:px-8">
           {loadFailed && (
             <div role="alert" className="mx-auto mb-4 flex max-w-[1200px] flex-wrap items-center justify-between gap-2 rounded-xl bg-amber-50 px-4 py-2 text-sm text-amber-900">
               Couldn’t refresh locations. Check your connection.
@@ -343,6 +305,14 @@ export function AppShell() {
           </div>
         </main>
       </div>
+      <nav className="merchant-tabs fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white md:hidden" aria-label="Main navigation">
+        {mobileTabs.map(({ to, label, icon: Icon }) => (
+          <Link key={to} to={to} aria-current={activeTab === to ? 'page' : undefined}
+            className="flex h-13 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] leading-3.5 font-semibold text-muted">
+            <Icon size={22} aria-hidden />{label}
+          </Link>
+        ))}
+      </nav>
     </div>
   );
 }

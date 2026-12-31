@@ -17,7 +17,11 @@ export type PluginListing = {
   requiredPermissions?: string[];
   configSchema?: { fields: PluginConfigField[] };
   pricing?: { kind: 'free' | 'planCodes' | 'businessAllowList' };
+  eligibleBusinessCategories?: string[];
+  moduleCatalog?: { id: string; name: string; planCodes?: string[] }[];
 };
+
+export type PluginModuleCatalogEntry = { id: string; name: string; planCodes?: string[] };
 
 export type StorePlugin = {
   id: string;

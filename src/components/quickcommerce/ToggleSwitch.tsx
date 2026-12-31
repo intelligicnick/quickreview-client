@@ -1,31 +1,31 @@
+import { cn } from '../../lib/cn';
+
 type Props = {
   checked: boolean;
   onChange: (next: boolean) => void;
+  /** Accessible name. */
   label: string;
+  /** Visible text beside the switch. */
+  text?: string;
   disabled?: boolean;
 };
 
-export function ToggleSwitch({ checked, onChange, label, disabled }: Props) {
+/** Compact switch for rows and settings where the shared Switch's inline label does not fit. */
+export function ToggleSwitch({ checked, onChange, label, text, disabled }: Props) {
   return (
-    <div className="inline-flex items-center gap-2 text-xs font-semibold text-muted">
-      <button
-        type="button"
-        role="switch"
-        aria-checked={checked}
-        aria-label={label}
-        disabled={disabled}
-        onClick={() => onChange(!checked)}
-        className={`relative h-6 w-11 shrink-0 rounded-full transition ${
-          checked ? 'bg-brand' : 'bg-line'
-        } disabled:opacity-50`}
-      >
-        <span
-          className={`absolute top-0.5 left-0.5 h-5 w-5 rounded-full bg-white shadow transition ${
-            checked ? 'translate-x-5' : 'translate-x-0'
-          }`}
-        />
-      </button>
-      <span className="whitespace-nowrap text-ink">{label}</span>
-    </div>
+    <button
+      type="button"
+      role="switch"
+      aria-checked={checked}
+      aria-label={label}
+      disabled={disabled}
+      onClick={() => onChange(!checked)}
+      className="inline-flex min-h-11 min-w-11 shrink-0 cursor-pointer items-center justify-center gap-2.5 rounded-lg text-sm whitespace-nowrap text-body disabled:cursor-not-allowed disabled:opacity-60 md:min-h-6 md:min-w-0"
+    >
+      <span aria-hidden className={cn('h-5 w-9 shrink-0 rounded-full p-0.5 transition-colors', checked ? 'bg-brand' : 'bg-(--color-toggle-off)')}>
+        <span className={cn('block size-4 rounded-full bg-white motion-safe:transition-transform', checked && 'translate-x-4')} />
+      </span>
+      {text && <span aria-hidden>{text}</span>}
+    </button>
   );
 }

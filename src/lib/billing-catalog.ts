@@ -17,13 +17,23 @@ export const BILLING_PRODUCTS: {
   badge: string;
   blurb: string;
 }[] = [
-  { key: 'quickReview', name: 'QuickReview', planProduct: 'QUICK_REVIEW', badge: 'R', blurb: 'Reviews, inbox, QR' },
-  { key: 'quickMenu', name: 'QuickCommerce', planProduct: 'QUICK_MENU', badge: 'C', blurb: 'Catalogue & menu' },
-  { key: 'quickConnect', name: 'QuickConnect', planProduct: 'QUICK_CONNECT', badge: 'N', blurb: 'Digital business card' },
-  { key: 'quickDesign', name: 'QuickDesign', planProduct: 'QUICK_DESIGN', badge: 'D', blurb: 'Posters for social' },
-  { key: 'quickScan', name: 'QuickScan', planProduct: 'QUICK_SCAN', badge: 'S', blurb: 'Scan cards → CRM' },
-  { key: 'quickCrm', name: 'CRM', planProduct: 'QUICK_CRM', badge: 'M', blurb: 'Customers, quotes, invoices' },
+  { key: 'quickReview', name: 'QuickReview', planProduct: 'QUICK_REVIEW', badge: 'R', blurb: 'Get more Google reviews from guests' },
+  { key: 'quickMenu', name: 'QuickPick', planProduct: 'QUICK_MENU', badge: 'P', blurb: 'Put your menu or catalogue online' },
+  { key: 'quickConnect', name: 'QuickConnect', planProduct: 'QUICK_CONNECT', badge: 'N', blurb: 'Share your details with one scan' },
+  { key: 'quickDesign', name: 'QuickDesign', planProduct: 'QUICK_DESIGN', badge: 'D', blurb: 'Make posters for social media' },
+  { key: 'quickScan', name: 'QuickScan', planProduct: 'QUICK_SCAN', badge: 'S', blurb: 'Turn paper business cards into contacts' },
+  { key: 'quickCrm', name: 'CRM', planProduct: 'QUICK_CRM', badge: 'M', blurb: 'Keep track of customers and sales' },
 ];
+
+/** What each product unlocks, for the plan comparison. */
+export const PRODUCT_FEATURES: Record<ProductKey, string[]> = {
+  quickReview: ['Review page and QR code', 'AI review drafts', 'Private feedback inbox'],
+  quickMenu: ['Digital menu or catalogue', 'Guest orders', 'Quick Revisit rewards'],
+  quickConnect: ['Digital business card', 'Leads from people who share details'],
+  quickDesign: ['Posters for offers and festivals'],
+  quickScan: ['Scan business cards with your camera', 'Save contacts to CRM'],
+  quickCrm: ['Customers and follow-ups', 'Quotations and invoices', 'Sales and payments'],
+};
 
 export function isPurchasableForCheckout(access: ProductAccessLike & { planName?: string | null }): boolean {
   const status = deriveProductPlanStatus(access);

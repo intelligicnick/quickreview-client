@@ -147,7 +147,7 @@ export function LandingPage() {
               />
               <LandingHighlightCard
                 icon={UtensilsCrossed}
-                title="Commerce menu"
+                title="QuickPick menu"
                 description="Show today’s items, prices, and dietary tags from the same scan guests already use — ideal for counters and tables."
                 visual={<MenuStackVisual />}
               />

@@ -1,62 +1,35 @@
 import { Link } from 'react-router-dom';
-import { Gift, Sparkles } from 'lucide-react';
+import { ChevronRight, Gift } from 'lucide-react';
 import { RevisitVisitStampGrid } from '../revisit/RevisitVisitStampGrid';
+import { ProgressBar } from '../ui/ProgressBar';
 import type { RevisitCheckInResult } from '../../lib/revisit-check-in';
 
-type Props = {
-  revisitPath: string;
-  data: RevisitCheckInResult;
-};
-
-export function MenuGuestRevisitCard({ revisitPath, data }: Props) {
+export function MenuGuestRevisitCard({ revisitPath, data }: { revisitPath: string; data: RevisitCheckInResult }) {
   const { progress, totalVisits } = data;
-  const pct =
-    progress.nextReward && progress.progressTarget
-      ? Math.min(100, Math.round((progress.progressCurrent / progress.progressTarget) * 100))
-      : 100;
-
+  const offers = data.entitledRewards?.length ?? 0;
   return (
-    <section className="rounded-2xl border border-brand/20 bg-gradient-to-br from-brand/5 to-white p-4 shadow-sm">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0 flex-1">
-          <p className="text-xs font-bold uppercase tracking-wider text-muted">Your visits</p>
-          <p className="mt-1 text-lg font-black tabular-nums text-brand">
-            {totalVisits} {totalVisits === 1 ? 'visit' : 'visits'}
-          </p>
+    <section className="flex flex-col gap-3 rounded-xl border border-line bg-white p-4">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-[13px]/[18px] font-medium text-muted">Your visits</p>
+          <p className="text-lg/[26px] font-semibold text-ink tabular-nums">{totalVisits} {totalVisits === 1 ? 'visit' : 'visits'}</p>
         </div>
-        <Link
-          to={revisitPath}
-          className="shrink-0 rounded-full border border-line bg-white px-3 py-1.5 text-xs font-semibold text-ink hover:border-brand/40"
-        >
-          Rewards
+        <Link to={revisitPath} className="inline-flex min-h-11 shrink-0 items-center gap-1 rounded-lg border border-(--color-control-border) px-3 text-sm font-semibold text-body hover:bg-paper">
+          Rewards<ChevronRight size={16} aria-hidden />
         </Link>
       </div>
-
-      <div className="mt-3">
-        <RevisitVisitStampGrid totalVisits={totalVisits} size="sm" />
-      </div>
-
+      <RevisitVisitStampGrid totalVisits={totalVisits} size="sm" />
       {progress.hasRewards && progress.nextReward ? (
-        <div className="mt-4 rounded-xl bg-white/80 p-3">
-          <div className="flex items-center gap-2 text-xs font-semibold text-ink">
-            <Sparkles className="h-3.5 w-3.5 text-brand" aria-hidden />
-            Next: {progress.nextReward.name}
-          </div>
-          <div className="mt-2 h-2 overflow-hidden rounded-full bg-line">
-            <div className="h-full rounded-full bg-brand transition-all" style={{ width: `${pct}%` }} />
-          </div>
-          <p className="mt-1.5 text-xs text-muted">
-            {progress.progressCurrent} / {progress.progressTarget} visits
-            {progress.remaining > 0 ? ` · ${progress.remaining} more to unlock` : ''}
-          </p>
+        <div className="flex flex-col gap-2 rounded-lg bg-paper p-3">
+          <p className="flex items-center gap-2 text-sm font-semibold text-ink"><Gift size={16} className="text-brand" aria-hidden />Next: {progress.nextReward.name}</p>
+          <ProgressBar aria-label="Progress to next reward" value={progress.progressTarget ? progress.progressCurrent : 1} max={progress.progressTarget || 1} />
+          <p className="text-xs/[17px] text-body">{progress.progressCurrent} / {progress.progressTarget} visits{progress.remaining > 0 ? ` · ${progress.remaining} more to unlock` : ''}</p>
         </div>
       ) : null}
-
-      {(data.entitledRewards?.length ?? 0) > 0 ? (
-        <div className="mt-3 flex items-center gap-2 text-xs font-semibold text-ink">
-          <Gift className="h-3.5 w-3.5 text-brand" aria-hidden />
-          {data.entitledRewards!.length} active offer{data.entitledRewards!.length === 1 ? '' : 's'} — open Rewards
-        </div>
+      {offers > 0 ? (
+        <p className="flex items-center gap-2 text-[13px]/[19px] font-semibold text-green-700">
+          <Gift size={16} aria-hidden />{offers} active offer{offers === 1 ? '' : 's'}. Open Rewards to use {offers === 1 ? 'it' : 'them'}.
+        </p>
       ) : null}
     </section>
   );

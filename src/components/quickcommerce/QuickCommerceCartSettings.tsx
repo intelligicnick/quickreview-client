@@ -1,88 +1,90 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { api, ApiError } from '../../lib/api';
-import { ToggleSwitch } from './ToggleSwitch';
+import { api } from '../../lib/api';
+import { Alert, Button } from '../ui';
+import { errorText, SwitchRow } from './catalog-ui';
 
 type Props = {
   locationId: string;
   compact?: boolean;
+  initialEnabled?: boolean;
+  onSaved?: () => void;
 };
 
-export function QuickCommerceCartSettings({ locationId, compact }: Props) {
-  const [enabled, setEnabled] = useState(false);
+export function saveCartEnabled(locationId: string, menuCartEnabled: boolean) {
+  return api<{ menuCartEnabled?: boolean }>(`/api/locations/${locationId}/quickmenu?compact=1`, { method: 'PATCH', body: { menuCartEnabled } });
+}
+
+export function QuickCommerceCartSettings({ locationId, compact, initialEnabled, onSaved }: Props) {
+  const [enabled, setEnabled] = useState(initialEnabled ?? false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [loaded, setLoaded] = useState(false);
+  const [loaded, setLoaded] = useState(initialEnabled != null);
+  const [failed, setFailed] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
+    if (initialEnabled != null) {
+      setEnabled(initialEnabled);
+      return;
+    }
     let cancelled = false;
-    void (async () => {
-      try {
-        const hub = await api<{ menuCartEnabled?: boolean }>(`/api/locations/${locationId}/quickmenu`);
-        if (!cancelled) {
-          setEnabled(Boolean(hub.menuCartEnabled));
-          setLoaded(true);
-          setError(null);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setError(err instanceof ApiError ? err.message : 'Could not load Quick Commerce settings');
-          setLoaded(true);
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [locationId]);
+    setLoaded(false);
+    setFailed(false);
+    setError(null);
+    api<{ menuCartEnabled?: boolean }>(`/api/locations/${locationId}/quickmenu/workspace`)
+      .then((hub) => {
+        if (cancelled) return;
+        setEnabled(Boolean(hub.menuCartEnabled));
+        setLoaded(true);
+      })
+      .catch((err) => {
+        if (cancelled) return;
+        setError(errorText(err, 'Could not load QuickPick settings'));
+        setFailed(true);
+      });
+    return () => { cancelled = true; };
+  }, [locationId, initialEnabled, attempt]);
 
   async function save(next: boolean) {
     setBusy(true);
     setError(null);
+    setSaved(false);
     const prev = enabled;
     setEnabled(next);
     try {
-      const hub = await api<{ menuCartEnabled?: boolean }>(`/api/locations/${locationId}/quickmenu`, {
-        method: 'PATCH',
-        body: { menuCartEnabled: next },
-      });
+      const hub = await saveCartEnabled(locationId, next);
       setEnabled(Boolean(hub.menuCartEnabled));
+      setSaved(true);
+      onSaved?.();
     } catch (err) {
       setEnabled(prev);
-      setError(err instanceof ApiError ? err.message : 'Save failed');
+      setError(errorText(err, 'Save failed'));
     } finally {
       setBusy(false);
     }
   }
 
-  if (!loaded) {
-    return <p className="text-sm text-muted">Loading cart settings…</p>;
+  if (failed) {
+    return (
+      <Alert variant="error">
+        <span className="flex flex-wrap items-center justify-between gap-2">{error}
+          <Button size="sm" variant="secondary" onClick={() => setAttempt(attempt + 1)}>Try again</Button></span>
+      </Alert>
+    );
   }
+  if (!loaded) return <p role="status" className="text-sm text-muted">Loading cart settings…</p>;
 
   return (
-    <div className={compact ? 'space-y-2' : 'space-y-3'}>
-      <div className="flex flex-wrap items-start justify-between gap-3">
-        <div className="min-w-0">
-          <p className="font-semibold text-ink">Cart & place order</p>
-          <p className="mt-1 text-sm text-muted">
-            Guests can add items and place orders from your menu. Orders show up under the Orders tab.
-          </p>
-        </div>
-        <ToggleSwitch
-          checked={enabled}
-          disabled={busy}
-          label={enabled ? 'On' : 'Off'}
-          onChange={(next) => void save(next)}
-        />
-      </div>
-      {error ? <p className="text-sm text-red-700">{error}</p> : null}
+    <div className={compact ? 'flex flex-col gap-2' : 'flex flex-col gap-3'}>
+      <SwitchRow title="Taking orders" hint="Guests can add items and place orders from your menu. Orders show up under the Orders tab."
+        checked={enabled} disabled={busy} onChange={(next) => void save(next)} />
+      <p role="status" className={busy || saved ? 'text-xs/[17px] text-muted' : 'sr-only'}>{busy ? 'Saving…' : saved ? 'Saved' : ''}</p>
+      {error ? <Alert variant="error">{error}</Alert> : null}
       {!compact ? (
         <p className="text-xs text-muted">
-          Also editable from{' '}
-          <Link to="/app/quickcommerce" className="font-semibold text-brand">
-            QuickCommerce → QR & link
-          </Link>
-          .
+          Also editable under <Link to="/app/quickcommerce?tab=unavailable" className="font-semibold text-brand">Availability in QuickPick</Link>.
         </p>
       ) : null}
     </div>

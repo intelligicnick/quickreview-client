@@ -22,7 +22,7 @@ export function MenuItemDescription({ text, className = '', listClassName = '', 
           return (
             <ul
               key={index}
-              className={`list-disc space-y-0.5 pl-4 ${listClassName}`.trim()}
+              className={`${index > 0 ? 'mt-1 ' : ''}list-disc space-y-0.5 pl-4 ${listClassName}`.trim()}
             >
               {block.items.map((item, i) => (
                 <li key={i}>{item}</li>

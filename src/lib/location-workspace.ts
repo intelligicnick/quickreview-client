@@ -1,4 +1,5 @@
 import { api } from './api';
+import { loadLocationBilling } from './location-billing';
 
 export type ProductAccess = {
   unlocked: boolean;
@@ -22,6 +23,7 @@ export type WorkspaceSnapshot = {
     googleReviewUrl: string | null;
   } | null;
   menu: {
+    itemCount: number;
     publicUrl: string;
     publicPath: string;
     menuUnlocked: boolean;
@@ -78,7 +80,8 @@ export async function loadWorkspaceSnapshot(locationId: string): Promise<Workspa
       publicPath: string;
       menuUnlocked: boolean;
       menuAccess: { status: string };
-    }>(`/api/locations/${locationId}/quickmenu`),
+      counts: { total: number };
+    }>(`/api/locations/${locationId}/quickmenu/workspace`),
     api<{
       publicUrl: string;
       publicPath: string;
@@ -86,7 +89,7 @@ export async function loadWorkspaceSnapshot(locationId: string): Promise<Workspa
       connectAccess: { unlocked: boolean; status: string };
       leadCount: number;
     }>(`/api/locations/${locationId}/quickconnect`),
-    api<{
+    loadLocationBilling<{
       products: {
         quickReview: ProductAccess & { pendingPaymentId?: string | null };
         quickMenu: ProductAccess & { pendingPaymentId?: string | null };
@@ -95,7 +98,7 @@ export async function loadWorkspaceSnapshot(locationId: string): Promise<Workspa
         quickScan: ProductAccess & { pendingPaymentId?: string | null };
         quickCrm: ProductAccess & { pendingPaymentId?: string | null };
       };
-    }>(`/api/billing/locations/${locationId}`),
+    }>(locationId),
   ]);
 
   const billing =
@@ -128,6 +131,7 @@ export async function loadWorkspaceSnapshot(locationId: string): Promise<Workspa
           publicUrl: menuResult.value.publicUrl,
           publicPath: menuResult.value.publicPath,
           menuUnlocked: menuResult.value.menuUnlocked,
+          itemCount: menuResult.value.counts.total,
           menuAccess: {
             unlocked: menuResult.value.menuUnlocked,
             status: menuResult.value.menuAccess.status,
@@ -154,6 +158,19 @@ export async function loadWorkspaceSnapshot(locationId: string): Promise<Workspa
       : null;
 
   return { review, menu, connect, billing };
+}
+
+/** "19 of 20 designs left" for the current month, or null when unavailable. */
+export async function loadDesignsLeft(locationId: string): Promise<string | null> {
+  try {
+    const { designUnlocked, quota } = await api<{ designUnlocked: boolean; quota?: { monthlyUsed: number; monthlyLimit: number } }>(
+      `/api/locations/${locationId}/quickdesign`,
+    );
+    if (!designUnlocked || !quota?.monthlyLimit) return null;
+    return `${Math.max(0, quota.monthlyLimit - quota.monthlyUsed)} of ${quota.monthlyLimit} designs left`;
+  } catch {
+    return null;
+  }
 }
 
 export { productStatusLabel } from '../components/ProductStatusBadge';

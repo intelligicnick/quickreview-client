@@ -1,5 +1,3 @@
-@import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Plus+Jakarta+Sans:wght@400;600;700;800&display=swap');
-
 .admin-shell {
   --admin-bg: #f5f6f8;
   --admin-surface: #ffffff;
@@ -22,8 +20,8 @@
   --admin-danger-border: #fda29b;
   --admin-radius-card: 12px;
   --admin-radius-ctl: 8px;
-  --admin-font: 'Plus Jakarta Sans', ui-sans-serif, system-ui, sans-serif;
-  --admin-mono: 'JetBrains Mono', ui-monospace, monospace;
+  --admin-font: 'DM Sans', ui-sans-serif, system-ui, sans-serif;
+  --admin-mono: 'DM Mono', ui-monospace, monospace;
 
   font-family: var(--admin-font);
   color: var(--admin-text);

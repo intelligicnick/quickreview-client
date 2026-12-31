@@ -1,68 +1,71 @@
 import { createWorker, OEM, PSM, type Worker } from 'tesseract.js';
 
-let workerPromise: Promise<Worker> | null = null;
+export type OcrLine = { text: string; confidence: number };
+export type OcrResult = { text: string; meanConfidence: number; lines: OcrLine[] };
 
-async function getWorker(): Promise<Worker> {
-  if (!workerPromise) {
-    workerPromise = (async () => {
-      const worker = await createWorker('eng+hin', OEM.LSTM_ONLY);
-      return worker;
-    })();
-  }
+let workerPromise: Promise<Worker> | null = null;
+let onActivity: (() => void) | null = null;
+
+/** Gives up when the engine reports no progress for this long. */
+const STALL_MS = 60_000;
+
+function withStallTimeout<T>(work: Promise<T>): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let timer: ReturnType<typeof setTimeout>;
+    const arm = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => reject(new Error('OCR timed out')), STALL_MS);
+    };
+    onActivity = arm;
+    arm();
+    work.then(resolve, reject).finally(() => {
+      clearTimeout(timer);
+      if (onActivity === arm) onActivity = null;
+    });
+  });
+}
+
+function getWorker(): Promise<Worker> {
+  workerPromise ??= new Promise<Worker>((resolve, reject) => {
+    // Tesseract never settles when language data fails to load, so fail through errorHandler.
+    createWorker('eng+hin', OEM.LSTM_ONLY, {
+      logger: () => onActivity?.(),
+      errorHandler: (err) => reject(new Error(String(err))),
+    }).then(async (worker) => {
+      await worker.setParameters({
+        tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
+        preserve_interword_spaces: '1',
+        user_defined_dpi: '300',
+      });
+      resolve(worker);
+    }).catch(reject);
+  });
   return workerPromise;
 }
 
-export type OcrProgress = { progress: number; status: string };
-
-export type OcrResult = {
-  text: string;
-  meanConfidence: number;
-};
-
-export async function recognizeCardBlob(
-  blob: Blob,
-  onProgress?: (p: OcrProgress) => void,
-): Promise<OcrResult> {
-  const worker = await getWorker();
-  await worker.setParameters({
-    tessedit_pageseg_mode: PSM.SINGLE_BLOCK,
-    preserve_interword_spaces: '1',
-    user_defined_dpi: '300',
-  });
-  const { data } = await worker.recognize(blob);
-  onProgress?.({ progress: 1, status: 'Done' });
-
-  const text = (data.text ?? '').trim();
-  const meanConfidence =
-    typeof data.confidence === 'number' && !Number.isNaN(data.confidence) ? data.confidence : 0;
-
-  return { text, meanConfidence };
+/** Stops the engine, e.g. when the user cancels a scan. */
+export function stopOcr() {
+  const pending = workerPromise;
+  workerPromise = null;
+  void pending?.then((worker) => worker.terminate()).catch(() => undefined);
 }
 
-export async function recognizeMultipleBlobs(
-  blobs: Blob[],
-  onProgress?: (p: OcrProgress) => void,
-): Promise<OcrResult> {
-  const parts: string[] = [];
-  let confSum = 0;
-  for (let i = 0; i < blobs.length; i++) {
-    onProgress?.({
-      progress: i / blobs.length,
-      status: blobs.length > 1 ? `Reading side ${i + 1} of ${blobs.length}…` : 'Reading card…',
-    });
-    const result = await recognizeCardBlob(blobs[i]!, (inner) => {
-      onProgress?.({
-        progress: (i + inner.progress) / blobs.length,
-        status: inner.status,
-      });
-    });
-    if (result.text) parts.push(result.text);
-    confSum += result.meanConfidence;
+export async function recognizeCardBlob(blob: Blob): Promise<OcrResult> {
+  const pending = getWorker();
+  try {
+    const { data } = await withStallTimeout(pending.then((worker) => worker.recognize(blob, {}, { text: true, blocks: true })));
+    const lines = (data.blocks ?? []).flatMap((block) =>
+      block.paragraphs.flatMap((p) => p.lines.map((line) => ({ text: line.text.trim(), confidence: line.confidence }))),
+    );
+    return {
+      text: (data.text ?? '').trim(),
+      meanConfidence: Number.isFinite(data.confidence) ? data.confidence : 0,
+      lines,
+    };
+  } catch (err) {
+    if (workerPromise === pending) stopOcr();
+    throw err;
   }
-  return {
-    text: parts.join('\n\n---\n\n'),
-    meanConfidence: blobs.length ? confSum / blobs.length : 0,
-  };
 }
 
 export function ocrConfidenceBand(mean: number): 'low' | 'medium' | 'high' {

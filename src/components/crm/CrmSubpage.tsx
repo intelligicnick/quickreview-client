@@ -1,95 +1,88 @@
-import { ChevronLeft } from 'lucide-react';
-import type { ButtonHTMLAttributes, ReactNode } from 'react';
+import type { ReactNode } from 'react';
+import { ArrowLeft, Users } from 'lucide-react';
 import { Link } from 'react-router-dom';
-import { cn } from '../../lib/cn';
-import { Button } from '../ui/Button';
+import { crmPath } from '../../lib/crm/paths';
+import { PageHeader } from '../PageHeader';
+import { EmptyState, MobileHeader, useIsMobile } from '../ui';
+import { CrmNotice } from './CrmNotice';
+import { captionClass, stackClass } from './CrmUi';
 
-type CrmSubpageProps = {
-  title: string;
-  description?: string;
-  backTo?: string;
-  backLabel?: string;
-  actions?: ReactNode;
-  children: ReactNode;
-};
-
-export function CrmSubpage({
-  title,
-  description,
-  backTo,
-  backLabel = 'Back',
-  actions,
-  children,
-}: CrmSubpageProps) {
+export function BackLink({ to, label }: { to: string; label: string }) {
   return (
-    <div className="w-full min-w-0 space-y-6">
-      {backTo ? (
-        <Link
-          to={backTo}
-          className="inline-flex min-h-10 items-center gap-0.5 text-sm font-semibold text-brand"
-        >
-          <ChevronLeft className="h-4 w-4 shrink-0" aria-hidden />
-          {backLabel}
-        </Link>
-      ) : null}
-      <div className={cn('flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between', !backTo && 'pt-0')}>
-        <header className="min-w-0">
-          <h1 className="font-display text-2xl font-bold tracking-tight text-ink">{title}</h1>
-          {description ? <p className="mt-1 text-sm text-muted">{description}</p> : null}
-        </header>
-        {actions ? <div className="flex w-full shrink-0 flex-col gap-2 sm:w-auto sm:flex-row">{actions}</div> : null}
-      </div>
-      {children}
-    </div>
+    <Link to={to} className="inline-flex min-h-9 items-center gap-2 self-start rounded-lg px-1 text-sm font-semibold text-brand hover:text-brand-dark">
+      <ArrowLeft size={16} aria-hidden />{label}
+    </Link>
   );
 }
 
-export function CrmPanel({ className, children }: { className?: string; children: ReactNode }) {
-  return <div className={cn('rounded-2xl border border-line bg-white p-5 sm:p-6', className)}>{children}</div>;
-}
-
-export function CrmFormField({
-  label,
-  required,
-  hint,
-  className,
-  children,
-}: {
-  label: string;
-  required?: boolean;
-  hint?: string;
-  className?: string;
-  children: ReactNode;
+/** Standalone page: back link and title on desktop, compact header on phones. */
+export function CrmSubpage({ title, description, mobileSubtitle, backTo, backLabel = 'Back', onBack, close, actions, mobileActions, children }: {
+  title: string; description?: ReactNode; mobileSubtitle?: ReactNode; backTo: string; backLabel?: string;
+  onBack?: () => void;
+  /** Marks a form: X on phones, and the form reports its own save errors. */
+  close?: boolean; actions?: ReactNode; mobileActions?: ReactNode; children: ReactNode;
 }) {
+  const notice = close ? null : <CrmNotice />;
+  if (useIsMobile()) {
+    return (
+      <div>
+        <MobileHeader title={title} subtitle={mobileSubtitle} back={onBack ? undefined : backTo} onBack={onBack} close={close} actions={mobileActions} />
+        <div className={stackClass}>{notice}{children}</div>
+      </div>
+    );
+  }
   return (
-    <div className={cn('block', className)}>
-      <span className="text-sm font-semibold text-ink">
-        {label}
-        {required ? <span className="text-brand"> *</span> : null}
-      </span>
-      {hint ? <p className="mt-0.5 text-xs text-muted">{hint}</p> : null}
-      <div className="mt-2">{children}</div>
+    <div className={stackClass}>
+      <BackLink to={backTo} label={backLabel} />
+      <PageHeader icon={false} title={title} description={description} actions={actions} />
+      {notice}
+      {children}
     </div>
   );
 }
 
-export function CrmSubmitButton({
-  children,
-  className,
-  ...props
-}: ButtonHTMLAttributes<HTMLButtonElement>) {
+/** Page reached from the CRM tabs or More. Desktop chrome comes from CrmLayout. */
+export function CrmTabPage({ title, back = crmPath(), mobileActions, children }: {
+  title: string; back?: string; mobileActions?: ReactNode; children: ReactNode;
+}) {
+  if (useIsMobile()) {
+    return (
+      <div>
+        <MobileHeader title={title} back={back} actions={mobileActions} />
+        <div className={stackClass}><CrmNotice />{children}</div>
+      </div>
+    );
+  }
+  return <div className={stackClass}><CrmNotice />{children}</div>;
+}
+
+/** Secondary page under More, with its own heading on desktop. */
+export function CrmMoreSubpage({ title, description, actions, mobileActions, children }: {
+  title: string; description?: string; actions?: ReactNode; mobileActions?: ReactNode; children: ReactNode;
+}) {
+  const mobile = useIsMobile();
   return (
-    <Button type="submit" size="md" className={cn('w-full', className)} {...props}>
+    <CrmTabPage title={title} back={crmPath('more')} mobileActions={mobileActions}>
+      {!mobile && (
+        <div className="flex flex-wrap items-center gap-3">
+          <div className="min-w-0 flex-1">
+            <h2 className="text-lg/7 font-semibold">{title}</h2>
+            {description && <p className="text-muted">{description}</p>}
+          </div>
+          {actions}
+        </div>
+      )}
+      {mobile && description && <p className={captionClass}>{description}</p>}
       {children}
-    </Button>
+    </CrmTabPage>
   );
 }
 
-export const crmSecondaryLinkClass =
-  'flex min-h-11 w-full items-center justify-center rounded-[10px] border border-[#CBD5E1] bg-white px-4 text-sm font-semibold text-ink transition-colors hover:bg-surface-2';
-
-export function CrmSectionHeading({ children }: { children: ReactNode }) {
+export function CustomerNotFound() {
   return (
-    <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">{children}</h2>
+    <CrmSubpage title="Customer" backTo={crmPath('customers')} backLabel="Customers">
+      <EmptyState icon={<Users />} title="Customer not found" description="This customer may have been removed, or the link is wrong."
+        action={<Link to={crmPath('customers')} className="ui-btn">View customers</Link>} />
+    </CrmSubpage>
   );
 }

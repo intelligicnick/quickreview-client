@@ -1,105 +1,44 @@
-import { useEffect, useMemo, useState } from 'react';
-import { X } from 'lucide-react';
-import { isSnapshotEqual, snapshotJson } from '../../lib/form-snapshot';
-import type { PriceVariant } from '../../lib/menu-pricing';
+import { useRef } from 'react';
+import { Plus, Trash2 } from 'lucide-react';
+import { Button, IconButton } from '../ui';
+import { control } from './catalog-ui';
 
-type Props = {
-  variants: PriceVariant[];
-  busy?: boolean;
-  onSave: (names: { id?: string; name: string }[]) => void | Promise<void>;
-};
+export type SizeDraft = { id?: string; name: string };
 
-function rowsFingerprint(rows: { id?: string; name: string }[]) {
-  return snapshotJson(rows.map((r) => ({ id: r.id, name: r.name.trim() })).filter((r) => r.name));
+export const cleanSizes = (rows: SizeDraft[]) => rows.map(({ id, name }) => ({ id, name: name.trim() }));
+
+export function sizesError(rows: SizeDraft[]) {
+  const names = rows.map((row) => row.name.trim().toLowerCase());
+  if (names.includes('')) return 'Enter a name for every size.';
+  return new Set(names).size !== names.length ? 'Use a different name for each size.' : '';
 }
 
-function variantsFingerprint(variants: PriceVariant[]) {
-  return snapshotJson(variants.map((v) => ({ id: v.id, name: v.name.trim() })));
-}
-
-export function CategoryPriceVariantsEditor({ variants, busy = false, onSave }: Props) {
-  const [rows, setRows] = useState<{ id?: string; name: string }[]>(() =>
-    variants.map((v) => ({ id: v.id, name: v.name })),
-  );
-  const [newName, setNewName] = useState('');
-
-  useEffect(() => {
-    setRows(variants.map((v) => ({ id: v.id, name: v.name })));
-  }, [variants]);
-
-  const pristine = useMemo(
-    () => isSnapshotEqual(rowsFingerprint(rows), variantsFingerprint(variants)),
-    [rows, variants],
-  );
-
+export function CategoryPriceVariantsEditor({ rows, onChange }: { rows: SizeDraft[]; onChange: (rows: SizeDraft[]) => void }) {
+  const list = useRef<HTMLDivElement>(null);
   return (
-    <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 rounded-lg border border-line/80 bg-paper/40 px-2 py-1.5 text-xs">
-      <span className="shrink-0 font-semibold text-muted">Sizes</span>
-      {rows.map((row, index) => (
-        <span
-          key={row.id ?? `new-${index}`}
-          className="inline-flex items-center gap-0.5 rounded-md border border-line bg-white pl-1.5"
-        >
-          <input
-            className="w-[4.5rem] border-0 bg-transparent py-1 text-xs font-medium text-ink outline-none"
-            value={row.name}
-            disabled={busy}
-            aria-label={`Size ${index + 1}`}
-            onChange={(e) =>
-              setRows((prev) =>
-                prev.map((r, i) => (i === index ? { ...r, name: e.target.value } : r)),
-              )
-            }
-          />
-          <button
-            type="button"
-            disabled={busy}
-            onClick={() => setRows((prev) => prev.filter((_, i) => i !== index))}
-            className="rounded-r-md px-1 py-1 text-muted hover:bg-red-50 hover:text-red-700"
-            aria-label={`Remove ${row.name || 'size'}`}
-          >
-            <X className="h-3 w-3" />
-          </button>
-        </span>
-      ))}
-      <input
-        className="w-[6.5rem] rounded-md border border-line bg-white px-1.5 py-1 text-xs"
-        placeholder="Add size…"
-        value={newName}
-        disabled={busy}
-        onChange={(e) => setNewName(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key !== 'Enter') return;
-          e.preventDefault();
-          const name = newName.trim();
-          if (!name) return;
-          setRows((prev) => [...prev, { name }]);
-          setNewName('');
-        }}
-      />
-      <button
-        type="button"
-        disabled={busy || !newName.trim()}
-        onClick={() => {
-          const name = newName.trim();
-          if (!name) return;
-          setRows((prev) => [...prev, { name }]);
-          setNewName('');
-        }}
-        className="rounded-md border border-line bg-white px-2 py-1 font-semibold text-ink disabled:opacity-40"
-      >
-        Add
-      </button>
-      <button
-        type="button"
-        disabled={busy || pristine || rows.some((r) => !r.name.trim())}
-        onClick={() =>
-          void onSave(rows.map((r) => ({ id: r.id, name: r.name.trim() })).filter((r) => r.name))
-        }
-        className="rounded-md bg-brand px-2 py-1 font-semibold text-white disabled:cursor-not-allowed disabled:opacity-50"
-      >
-        Save
-      </button>
-    </div>
+    <fieldset className="min-w-0">
+      <legend className="text-base/[23px] font-semibold text-ink">Sizes</legend>
+      <p className="text-[13px]/[19px] text-muted">
+        {rows.length ? 'Every item in this category gets a price for each size.' : 'Items in this category have one price.'}
+      </p>
+      <div ref={list} className="mt-3 flex flex-col gap-2">
+        {rows.map((row, index) => (
+          <div key={row.id ?? `new-${index}`} className="flex items-center gap-2">
+            <input className={`${control} min-w-0 flex-1 px-3`} value={row.name} maxLength={80} required placeholder="e.g. Large"
+              aria-label={`Size ${index + 1}`}
+              onChange={(e) => onChange(rows.map((r, i) => (i === index ? { ...r, name: e.target.value } : r)))} />
+            <IconButton variant="ghost" aria-label={`Remove ${row.name || `size ${index + 1}`}`} onClick={() => onChange(rows.filter((_, i) => i !== index))}>
+              <Trash2 aria-hidden />
+            </IconButton>
+          </div>
+        ))}
+      </div>
+      <Button variant="link" className="mt-2" disabled={rows.length >= 12} onClick={() => {
+        onChange([...rows, { name: '' }]);
+        requestAnimationFrame(() => list.current?.querySelectorAll('input')[rows.length]?.focus());
+      }}>
+        <Plus aria-hidden />{rows.length >= 12 ? '12 sizes maximum' : 'Add size'}
+      </Button>
+    </fieldset>
   );
 }

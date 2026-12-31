@@ -1,253 +1,236 @@
-import {
-  Copy,
-  Download,
-  RefreshCw,
-  ScanLine,
-} from 'lucide-react';
-import type { FieldConfidence, QuickScanContact } from '../../lib/quickscan/types';
-import { buildQuickScanVcard, copyQuickScanSummary, downloadQuickScanVcard } from '../../lib/quickscan/vcard';
+import { useState, type ComponentProps, type ReactNode } from 'react';
+import { Link } from 'react-router-dom';
+import { ArrowLeft, Camera, CloudUpload, Copy, Crop, Download, FileText, IdCard, Plus, RefreshCw, RotateCw, Trash2, TriangleAlert } from 'lucide-react';
+import { cn } from '../../lib/cn';
+import { formatFollowUpTime } from '../../lib/crm/format';
+import { DEAL_STAGE_LABELS } from '../../lib/crm/terminology';
+import type { DealStage } from '../../lib/crm/types';
+import { applyDraft, reminderTime, typePhone, type CardField, type DraftErrors, type Duplicate, type ScanDraft } from '../../lib/quickscan/crm';
+import type { CardPhoto } from '../../lib/quickscan/image-process';
+import type { QuickScanContact } from '../../lib/quickscan/types';
+import { copyQuickScanSummary, downloadQuickScanVcard } from '../../lib/quickscan/vcard';
+import { PageHeader } from '../PageHeader';
+import { Alert, Button, Dialog, Field, MobileActionBar, Segmented, useIsMobile } from '../ui';
+import { CardImageEditor } from './CardImageEditor';
+import { ContactFileDialog, TextPreview } from './ContactFileDialog';
+import { ScanMenu, ToggleRow, type MenuAction } from './ScanUi';
 
-type QuickScanReviewPanelProps = {
+export type CrmAccess = 'loading' | 'ready' | 'locked' | 'none' | 'error';
+
+type Props = {
   contact: QuickScanContact;
-  previewUrl: string | null;
-  originalUrl: string | null;
-  onChange: (next: QuickScanContact) => void;
-  onReprocess: () => void;
-  onScanAnother: () => void;
-  onDownload?: () => void;
-  extraActions?: React.ReactNode;
+  draft: ScanDraft;
+  unclear: CardField[];
+  errors: DraftErrors;
+  photos: CardPhoto[];
+  access: CrmAccess;
+  saving: boolean;
+  notice: { variant: 'success' | 'info' | 'warning' | 'error'; text: string } | null;
+  duplicate: Duplicate | null;
+  backupTo?: string;
+  backingUp: boolean;
+  onChange: (patch: Partial<ScanDraft>, field?: CardField) => void;
+  onContact: (contact: QuickScanContact) => void;
+  onRotate: (side: number) => void;
+  onReread: (photos: CardPhoto[]) => void;
+  onAddBack: () => void;
+  onAgain: () => void;
+  onBack: () => void;
+  onDiscard: () => void;
+  onSave: () => void;
+  onResolve: (choice: 'update' | 'new' | 'back') => void;
+  onDownloaded: () => void;
+  onBackup: () => void;
+  onRetryCrm: () => void;
 };
 
-export function QuickScanReviewPanel({
-  contact,
-  previewUrl,
-  originalUrl,
-  onChange,
-  onReprocess,
-  onScanAnother,
-  onDownload,
-  extraActions,
-}: QuickScanReviewPanelProps) {
-  function patch(partial: Partial<QuickScanContact>) {
-    onChange({ ...contact, ...partial });
-  }
-
-  async function copyDetails() {
-    await navigator.clipboard.writeText(copyQuickScanSummary(contact));
-  }
-
+function CardInput({ warn, ...props }: ComponentProps<typeof Field> & { warn: boolean }) {
+  const id = `scan-${props.name}-warn`;
+  const show = warn && !props.error;
   return (
-    <div className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.2fr)]">
-      <div className="space-y-3">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Card preview</p>
-        {previewUrl ? (
-          <img src={previewUrl} alt="Processed card" className="w-full rounded-2xl border border-line object-contain" />
-        ) : null}
-        {originalUrl ? (
-          <details className="text-sm">
-            <summary className="cursor-pointer font-semibold text-muted">Compare original photo</summary>
-            <img src={originalUrl} alt="Original card" className="mt-2 w-full rounded-xl border border-line object-contain" />
-          </details>
-        ) : null}
-        <details className="rounded-xl border border-line bg-paper p-3 text-sm">
-          <summary className="cursor-pointer font-semibold">Raw OCR text</summary>
-          <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-xs text-muted">
-            {contact.rawOcrText || 'No text detected'}
-          </pre>
-        </details>
-        <details className="rounded-xl border border-line bg-paper p-3 text-sm">
-          <summary className="cursor-pointer font-semibold">VCF preview</summary>
-          <pre className="mt-2 max-h-40 overflow-auto whitespace-pre-wrap text-xs text-muted">
-            {buildQuickScanVcard(contact)}
-          </pre>
-        </details>
-      </div>
-
-      <div className="space-y-5">
-        <Section title="Personal details">
-          <FieldInput label="Full name" confidence={contact.fieldConfidence.fullName} value={contact.fullName ?? ''} onChange={(v) => patch({ fullName: v || null })} />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FieldInput label="First name" value={contact.firstName ?? ''} onChange={(v) => patch({ firstName: v || null })} />
-            <FieldInput label="Last name" value={contact.lastName ?? ''} onChange={(v) => patch({ lastName: v || null })} />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FieldInput label="Prefix" value={contact.namePrefix ?? ''} onChange={(v) => patch({ namePrefix: v || null })} />
-            <FieldInput label="Suffix" value={contact.nameSuffix ?? ''} onChange={(v) => patch({ nameSuffix: v || null })} />
-          </div>
-        </Section>
-
-        <Section title="Professional details">
-          <FieldInput label="Company" confidence={contact.fieldConfidence.company} value={contact.company ?? ''} onChange={(v) => patch({ company: v || null })} />
-          <FieldInput label="Job title" confidence={contact.fieldConfidence.jobTitle} value={contact.jobTitle ?? ''} onChange={(v) => patch({ jobTitle: v || null })} />
-          <FieldInput label="Department" value={contact.department ?? ''} onChange={(v) => patch({ department: v || null })} />
-        </Section>
-
-        <Section title="Contact information">
-          <ListInput label="Mobile numbers" confidence={contact.fieldConfidence.mobiles} values={contact.mobiles} onChange={(mobiles) => patch({ mobiles })} />
-          <ListInput label="Work phones" values={contact.workPhones} onChange={(workPhones) => patch({ workPhones })} />
-          <ListInput label="Home phones" values={contact.homePhones} onChange={(homePhones) => patch({ homePhones })} />
-          <FieldInput label="Fax" value={contact.fax ?? ''} onChange={(v) => patch({ fax: v || null })} />
-          <FieldInput label="WhatsApp (only if on card)" value={contact.whatsapp ?? ''} onChange={(v) => patch({ whatsapp: v || null })} />
-          <ListInput label="Email addresses" confidence={contact.fieldConfidence.emails} values={contact.emails} onChange={(emails) => patch({ emails })} />
-          <ListInput label="Websites" values={contact.websites} onChange={(websites) => patch({ websites })} />
-        </Section>
-
-        <Section title="Address">
-          <FieldInput label="Full address" confidence={contact.fieldConfidence.addressFull} value={contact.addressFull ?? ''} onChange={(v) => patch({ addressFull: v || null })} />
-          <FieldInput label="Street" value={contact.addressStreet ?? ''} onChange={(v) => patch({ addressStreet: v || null })} />
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FieldInput label="City" value={contact.addressCity ?? ''} onChange={(v) => patch({ addressCity: v || null })} />
-            <FieldInput label="State" value={contact.addressState ?? ''} onChange={(v) => patch({ addressState: v || null })} />
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <FieldInput label="Postal code" value={contact.addressPostal ?? ''} onChange={(v) => patch({ addressPostal: v || null })} />
-            <FieldInput label="Country" value={contact.addressCountry ?? ''} onChange={(v) => patch({ addressCountry: v || null })} />
-          </div>
-        </Section>
-
-        <Section title="Additional information">
-          <ListInput label="Social links" values={contact.socialLinks} onChange={(socialLinks) => patch({ socialLinks })} />
-          <ListInput label="Services" values={contact.services} onChange={(services) => patch({ services })} />
-          <ListInput label="Products" values={contact.products} onChange={(products) => patch({ products })} />
-          <FieldInput label="Notes / other text" multiline value={contact.notes ?? ''} onChange={(v) => patch({ notes: v || null })} />
-        </Section>
-
-        <div className="flex flex-wrap gap-2">
-          <button
-            type="button"
-            onClick={() => void copyDetails()}
-            className="inline-flex items-center gap-1 rounded-xl border border-line px-3 py-2 text-sm font-semibold"
-          >
-            <Copy className="h-4 w-4" />
-            Copy details
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              downloadQuickScanVcard(contact);
-              onDownload?.();
-            }}
-            className="inline-flex items-center gap-1 rounded-xl bg-brand px-3 py-2 text-sm font-semibold text-white"
-          >
-            <Download className="h-4 w-4" />
-            Download VCF
-          </button>
-          <button
-            type="button"
-            onClick={onReprocess}
-            className="inline-flex items-center gap-1 rounded-xl border border-line px-3 py-2 text-sm font-semibold"
-          >
-            <RefreshCw className="h-4 w-4" />
-            Reprocess image
-          </button>
-          <button
-            type="button"
-            onClick={onScanAnother}
-            className="inline-flex items-center gap-1 rounded-xl border border-brand/30 bg-brand/5 px-3 py-2 text-sm font-semibold text-brand"
-          >
-            <ScanLine className="h-4 w-4" />
-            Scan another
-          </button>
-          {extraActions}
-        </div>
-        <p className="text-xs text-muted">
-          Fields marked “check” had lower OCR confidence — please verify before saving or downloading.
+    <div className="flex min-w-0 md:flex-1 md:basis-[220px] flex-col gap-1.5">
+      <Field {...props} aria-describedby={show ? id : undefined} inputClassName={show ? 'border-(--color-warning)!' : undefined} />
+      {show && (
+        <p id={id} className="flex items-center gap-1.5 text-[13px]/[19px] text-amber-800 md:text-xs/[17px]">
+          <TriangleAlert size={14} aria-hidden />Hard to read. Compare with the card.
         </p>
-      </div>
-    </div>
-  );
-}
-
-function Section({ title, children }: { title: string; children: React.ReactNode }) {
-  return (
-    <div className="rounded-2xl border border-line bg-white p-4">
-      <h3 className="text-sm font-bold">{title}</h3>
-      <div className="mt-3 space-y-3">{children}</div>
-    </div>
-  );
-}
-
-function ConfidenceBadge({ level }: { level?: FieldConfidence }) {
-  if (!level || level === 'high') return null;
-  return (
-    <span
-      className={`ml-2 rounded-full px-2 py-0.5 text-[10px] font-bold uppercase ${
-        level === 'low' ? 'bg-red-100 text-red-800' : 'bg-amber-100 text-amber-900'
-      }`}
-    >
-      check
-    </span>
-  );
-}
-
-function FieldInput({
-  label,
-  value,
-  onChange,
-  multiline,
-  confidence,
-}: {
-  label: string;
-  value: string;
-  onChange: (value: string) => void;
-  multiline?: boolean;
-  confidence?: FieldConfidence;
-}) {
-  return (
-    <label className="block text-sm">
-      <span className="font-semibold">
-        {label}
-        <ConfidenceBadge level={confidence} />
-      </span>
-      {multiline ? (
-        <textarea
-          className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm"
-          rows={3}
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
-      ) : (
-        <input
-          className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm"
-          value={value}
-          onChange={(e) => onChange(e.target.value)}
-        />
       )}
-    </label>
+    </div>
   );
 }
 
-function ListInput({
-  label,
-  values,
-  onChange,
-  confidence,
-}: {
-  label: string;
-  values: string[];
-  onChange: (values: string[]) => void;
-  confidence?: FieldConfidence;
-}) {
+const row = 'flex flex-col gap-4 md:flex-row md:flex-wrap md:items-start';
+
+export function QuickScanReviewPanel(p: Props) {
+  const mobile = useIsMobile();
+  const [side, setSide] = useState(0);
+  const [open, setOpen] = useState<'edit' | 'file' | 'text' | null>(null);
+  const [copied, setCopied] = useState(false);
+  const { draft, photos, access } = p;
+  const index = Math.min(side, photos.length - 1);
+  const photo = photos[index];
+  const full = applyDraft(p.contact, draft);
+  const crm = access === 'ready';
+  const offlineOnly = access === 'locked' || access === 'none';
+  const download = () => { downloadQuickScanVcard(full); p.onDownloaded(); };
+
+  const extras: MenuAction[] = [
+    ...(photo ? [
+      ...(mobile ? [{ label: 'Rotate photo', icon: <RotateCw aria-hidden />, onClick: () => p.onRotate(index) }] : []),
+      ...(mobile && photos.length < 2 ? [{ label: 'Add back side', icon: <Plus aria-hidden />, onClick: p.onAddBack }] : []),
+      { label: 'Adjust photo', icon: <Crop aria-hidden />, onClick: () => setOpen('edit') },
+      { label: 'Read photo again', icon: <RefreshCw aria-hidden />, onClick: () => p.onReread(photos) },
+    ] : []),
+    { label: 'Contact file (vCard)', icon: <IdCard aria-hidden />, onClick: () => setOpen('file') },
+    {
+      label: 'Copy details', icon: <Copy aria-hidden />,
+      onClick: () => void navigator.clipboard.writeText(copyQuickScanSummary(full)).then(() => {
+        setCopied(true);
+        setTimeout(() => setCopied(false), 2500);
+      }, () => undefined),
+    },
+    ...(p.contact.rawOcrText ? [{ label: 'Text read from card', icon: <FileText aria-hidden />, onClick: () => setOpen('text') }] : []),
+    ...(p.backupTo && photo ? [{ label: p.backingUp ? 'Backing up…' : `Back up to ${p.backupTo}`, icon: <CloudUpload aria-hidden />, onClick: p.onBackup }] : []),
+    ...(mobile ? [{ label: 'Discard scan', icon: <Trash2 aria-hidden />, onClick: p.onDiscard, danger: true }] : []),
+  ];
+  const menu = <ScanMenu label="More options" actions={extras} />;
+
+  const submit = offlineOnly ? download : p.onSave;
+  const primary = (
+    <Button type="submit" form="scan-form" loading={p.saving} disabled={access === 'loading' || access === 'error'}>
+      {offlineOnly && <Download aria-hidden />}
+      {p.saving ? 'Saving…' : offlineOnly ? 'Download vCard' : 'Save to CRM'}
+    </Button>
+  );
+
+  const input = (field: CardField, label: string, extra: Partial<ComponentProps<typeof Field>> = {}) => (
+    <CardInput name={field} label={label} autoComplete="off" value={draft[field]} error={p.errors[field]} warn={p.unclear.includes(field)}
+      onChange={(e) => p.onChange({ [field]: e.target.value }, field)} {...extra} />
+  );
+
+  const image = photo && (
+    <>
+      {photos.length > 1 && (
+        <Segmented aria-label="Card side" className="self-center" value={String(index)} onChange={(v) => setSide(Number(v))}
+          options={[{ id: '0', label: 'Front' }, { id: '1', label: 'Back' }]} />
+      )}
+      <img src={photo.url} alt={index ? 'Back of the card' : 'Scanned card'}
+        className="max-h-44 max-w-full md:max-w-[min(420px,100%)] self-center rounded-lg border border-line object-contain md:max-h-80" />
+    </>
+  );
+
+  const heading = (title: string, action?: ReactNode) => (
+    <div className="flex min-h-[23px] items-center gap-3">
+      <h2 className="flex-1 text-base/[23px] font-semibold">{title}</h2>
+      {action && <div className="-my-1.5 -mr-2">{action}</div>}
+    </div>
+  );
+  const card = 'flex min-w-0 flex-col gap-4 rounded-xl border border-line bg-white p-5';
+
+  const form = (
+    <form id="scan-form" noValidate onSubmit={(e) => { e.preventDefault(); submit(); }}
+      className={mobile ? 'flex flex-col gap-4' : cn(card, photo ? 'flex-[1.4_1_480px]' : 'w-full max-w-2xl')}>
+      {!mobile && heading('Details from the card', !photo && menu)}
+      {access === 'locked' && (
+        <Alert>Saving to CRM needs a CRM plan. You can still download a contact file. <Link to="/app/subscription" className="font-semibold underline">View plans</Link></Alert>
+      )}
+      {access === 'none' && <Alert>Choose a business to save contacts to CRM. You can still download a contact file.</Alert>}
+      {access === 'error' && (
+        <Alert variant="error">Your CRM didn’t load. <button type="button" className="font-semibold underline" onClick={p.onRetryCrm}>Try again</button></Alert>
+      )}
+      {copied ? <Alert variant="success">Details copied.</Alert> : p.notice && <Alert variant={p.notice.variant}>{p.notice.text}</Alert>}
+      <div className={row}>
+        {input('name', 'Name', { required: crm })}
+        {input('company', 'Company')}
+      </div>
+      <div className={row}>
+        {input('phone', 'Phone', {
+          type: 'tel', required: crm, prefix: draft.india ? '+91' : undefined,
+          onChange: (e) => p.onChange(typePhone(e.target.value, draft.india), 'phone'),
+        })}
+        {input('email', 'Email', { type: 'email' })}
+      </div>
+      {crm && (
+        <>
+          {!mobile && <hr className="border-line" />}
+          <div className={row}>
+            <div className="flex min-w-0 md:flex-1 md:basis-[220px] flex-col gap-1.5">
+              <label htmlFor="scan-stage" className="text-[13px]/[18px] font-medium text-body">CRM stage</label>
+              <select id="scan-stage" className="field max-md:min-h-12!" value={draft.stage} onChange={(e) => p.onChange({ stage: e.target.value as DealStage })}>
+                {Object.entries(DEAL_STAGE_LABELS).map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+              </select>
+            </div>
+            <Field className="md:flex-1 md:basis-[220px]" label="Note" placeholder="Where did you meet?" autoComplete="off" value={draft.note}
+              onChange={(e) => p.onChange({ note: e.target.value })} />
+          </div>
+          {!mobile && <ToggleRow label="Remind me to follow up" hint={formatFollowUpTime(reminderTime())} checked={draft.remind} onChange={(remind) => p.onChange({ remind })} />}
+        </>
+      )}
+    </form>
+  );
+
+  const dup = p.duplicate;
+  const dialogs = (
+    <>
+      <Dialog open={Boolean(dup)} onClose={() => p.onResolve('back')} title="Already in your CRM" busy={p.saving}
+        footer={<div className="flex w-full flex-wrap items-center gap-2 ">
+          <Button variant="ghost" className="max-md:flex-1" disabled={p.saving} onClick={() => p.onResolve('back')} data-autofocus>Go back</Button>
+          <span className="flex-1 max-md:hidden" />
+          <Button variant="secondary" className="max-md:flex-1" disabled={p.saving} onClick={() => p.onResolve('new')}>Save as new</Button>
+          <Button className="max-md:order-first max-md:mb-1.5 max-md:basis-full" loading={p.saving} onClick={() => p.onResolve('update')}>Update customer</Button>
+        </div>}>
+        {dup && <p className="text-[15px]/[22px]">{dup.customer.name}{dup.customer.company && ` at ${dup.customer.company}`} has the same {dup.reason}. Update that customer, or save a second one?</p>}
+      </Dialog>
+      {open === 'edit' && photo && (
+        <CardImageEditor photo={photo} onCancel={() => setOpen(null)}
+          onConfirm={(next) => { setOpen(null); p.onReread(photos.map((ph, i) => (i === index ? next : ph))); }} />
+      )}
+      {open === 'file' && <ContactFileDialog contact={full} onChange={p.onContact} onDownload={p.onDownloaded} onClose={() => setOpen(null)} />}
+      <Dialog open={open === 'text'} onClose={() => setOpen(null)} title="Text read from card">
+        <TextPreview title="Text read from card" text={p.contact.rawOcrText} />
+      </Dialog>
+    </>
+  );
+
+  if (mobile) {
+    return (
+      <>
+        <PageHeader title="Check details" onBack={p.onBack} mobileActions={menu} />
+        <div className="-mx-4 -mt-3 -mb-[calc(96px+var(--mobile-nav-height))] flex min-h-[calc(100dvh-56px)] flex-col gap-4 bg-white px-4 pt-4 pb-[calc(96px+var(--mobile-nav-height))]">
+          {image}
+          {form}
+        </div>
+        <MobileActionBar hideNav>
+          <Button variant="secondary" disabled={p.saving} onClick={p.onAgain}><Camera aria-hidden />Scan again</Button>
+          {primary}
+        </MobileActionBar>
+        {dialogs}
+      </>
+    );
+  }
+
   return (
-    <label className="block text-sm">
-      <span className="font-semibold">
-        {label}
-        <ConfidenceBadge level={confidence} />
-      </span>
-      <textarea
-        className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm"
-        rows={2}
-        value={values.join('\n')}
-        onChange={(e) =>
-          onChange(
-            e.target.value
-              .split('\n')
-              .map((v) => v.trim())
-              .filter(Boolean),
-          )
-        }
-        placeholder="One per line"
-      />
-    </label>
+    <div className="flex flex-col gap-6">
+      <div>
+        <Button variant="link" onClick={p.onBack}><ArrowLeft aria-hidden />QuickScan</Button>
+      </div>
+      <PageHeader icon={false} title="Check details" description="Fix anything we misread, then save"
+        actions={<><Button variant="secondary" disabled={p.saving} onClick={p.onDiscard}>Discard</Button>{primary}</>} />
+      <div className="flex flex-wrap items-start gap-6">
+        {photo && (
+          <section className={cn(card, 'flex-[1_1_360px]')}>
+            {heading('Card photo', menu)}
+            {image}
+            <div className="flex flex-wrap gap-1">
+              <Button variant="ghost" onClick={() => p.onRotate(index)}><RotateCw aria-hidden />Rotate</Button>
+              {photos.length < 2 && <Button variant="ghost" onClick={p.onAddBack}><Plus aria-hidden />Add back side</Button>}
+              <Button variant="ghost" onClick={p.onAgain}><Camera aria-hidden />Scan again</Button>
+            </div>
+          </section>
+        )}
+        {form}
+      </div>
+      {dialogs}
+    </div>
   );
 }

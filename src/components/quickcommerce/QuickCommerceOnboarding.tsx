@@ -1,10 +1,15 @@
 import { useState } from 'react';
+import { Car, Check, Croissant, Gem, Package, Pill, Scissors, Shapes, Shirt, ShoppingBasket, Smartphone, Sofa, Store, Utensils, Wrench, type LucideIcon } from 'lucide-react';
+import { cn } from '../../lib/cn';
+import { itemWording } from '../../lib/catalog-copy';
+import { Button, MobileActionBar, useIsMobile } from '../ui';
+import { card } from './catalog-ui';
 
-export type OnboardingOption = {
-  id: string;
-  emoji: string;
-  title: string;
-  subtitle: string;
+export type OnboardingOption = { id: string; emoji: string; title: string; subtitle: string };
+
+const icons: Record<string, LucideIcon> = {
+  restaurant: Utensils, grocery: ShoppingBasket, jewellery: Gem, fashion: Shirt, electronics: Smartphone, beauty: Scissors,
+  pharmacy: Pill, bakery: Croissant, home_furniture: Sofa, automobile: Car, services: Wrench, retail: Store, general: Package,
 };
 
 type Props = {
@@ -19,103 +24,60 @@ type Props = {
 };
 
 export function QuickCommerceOnboarding({
-  options,
-  busy = false,
-  initialPrimary = null,
-  initialAlso = [],
-  title = "Let's set up your QuickCommerce",
-  subtitle = 'What type of business do you run?',
-  onCancel,
-  onComplete,
+  options, busy = false, initialPrimary = null, initialAlso = [],
+  title = 'Let’s set up your QuickPick', subtitle = 'What type of business do you run?', onCancel, onComplete,
 }: Props) {
+  const mobile = useIsMobile();
   const [primary, setPrimary] = useState<string | null>(initialPrimary);
   const [multi, setMulti] = useState(initialAlso.length > 0);
   const [also, setAlso] = useState<string[]>(initialAlso);
 
-  function toggleAlso(id: string) {
-    setAlso((prev) => (prev.includes(id) ? prev.filter((row) => row !== id) : [...prev, id]));
+  function choose(id: string) {
+    if (!multi) { setPrimary(id); setAlso([]); }
+    else if (!primary || primary === id) { setPrimary(id); setAlso((prev) => prev.filter((row) => row !== id)); }
+    else setAlso((prev) => (prev.includes(id) ? prev.filter((row) => row !== id) : [...prev, id]));
   }
 
-  return (
-    <div className="mx-auto mt-8 max-w-3xl">
-      <div className="text-center">
-        <h2 className="text-xl font-extrabold tracking-tight text-ink">{title}</h2>
-        <p className="mt-2 text-sm text-muted">{subtitle}</p>
-        <label className="mt-4 inline-flex items-center gap-2 text-sm text-muted">
-          <input
-            type="checkbox"
-            checked={multi}
-            onChange={(e) => {
-              setMulti(e.target.checked);
-              if (!e.target.checked) setAlso([]);
-            }}
-          />
-          I also need multiple categories
-        </label>
-      </div>
+  const actions = <>
+    {onCancel && <Button variant="secondary" disabled={busy} onClick={onCancel}>Cancel</Button>}
+    <Button disabled={!primary} loading={busy} onClick={() => void onComplete(primary!, also.filter((row) => row !== primary))}>
+      {busy ? 'Saving…' : onCancel ? 'Save' : 'Continue'}
+    </Button>
+  </>;
 
-      <ul className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+  return (
+    <section className={cn(card, 'flex w-full max-w-4xl flex-col gap-4 p-4 md:p-5')}>
+      <div>
+        <h2 className="text-base/[23px] font-semibold">{title}</h2>
+        <p className="text-muted">{subtitle}</p>
+      </div>
+      <label className="inline-flex min-h-11 items-center gap-2 self-start text-body md:min-h-6">
+        <input type="checkbox" className="size-5 accent-brand md:size-4" checked={multi}
+          onChange={(e) => { setMulti(e.target.checked); if (!e.target.checked) setAlso([]); }} />
+        I run more than one type of business
+      </label>
+      <ul className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {options.map((option) => {
           const isPrimary = primary === option.id;
           const isSecondary = multi && also.includes(option.id);
+          const Icon = icons[option.id] ?? Shapes;
           return (
             <li key={option.id}>
-              <button
-                type="button"
-                disabled={busy}
-                onClick={() => {
-                  if (!multi) {
-                    setPrimary(option.id);
-                    setAlso([]);
-                    return;
-                  }
-                  if (!primary || primary === option.id) {
-                    setPrimary(option.id);
-                    setAlso((prev) => prev.filter((row) => row !== option.id));
-                    return;
-                  }
-                  toggleAlso(option.id);
-                }}
-                className={`flex w-full flex-col items-start rounded-2xl border px-4 py-4 text-left transition ${
-                  isPrimary
-                    ? 'border-brand bg-brand/5 ring-2 ring-brand/30'
-                    : isSecondary
-                      ? 'border-brand/40 bg-brand/[0.03]'
-                      : 'border-line bg-white hover:border-brand/30'
-                }`}
-              >
-                <span className="text-2xl" aria-hidden>{option.emoji}</span>
-                <span className="mt-2 font-bold text-ink">{option.title}</span>
-                <span className="mt-0.5 text-xs text-muted">{option.subtitle}</span>
-                {isPrimary ? (
-                  <span className="mt-2 text-[10px] font-semibold uppercase tracking-wide text-brand">Primary</span>
-                ) : null}
+              <button type="button" disabled={busy} aria-pressed={isPrimary || isSecondary} onClick={() => choose(option.id)}
+                className={cn('flex h-full w-full items-center gap-3 rounded-lg border px-3 py-2.5 text-left transition-colors',
+                  isPrimary || isSecondary ? 'border-brand bg-blue-50' : 'border-line bg-white hover:bg-paper')}>
+                <Icon size={20} aria-hidden className={isPrimary || isSecondary ? 'text-brand-dark' : 'text-body'} />
+                <span className="min-w-0 flex-1">
+                  <span className="block font-semibold text-ink">{itemWording(option.title)}</span>
+                  <span className="block text-[13px]/[18px] text-body">{isPrimary && multi ? 'Main type' : itemWording(option.subtitle)}</span>
+                </span>
+                {(isPrimary || isSecondary) && <Check size={18} aria-hidden className="text-brand-dark" />}
               </button>
             </li>
           );
         })}
       </ul>
-
-      <div className="mt-8 flex flex-wrap justify-center gap-3">
-        {onCancel ? (
-          <button
-            type="button"
-            disabled={busy}
-            onClick={onCancel}
-            className="inline-flex min-h-11 items-center rounded-2xl border border-line px-6 text-sm font-semibold text-ink"
-          >
-            Cancel
-          </button>
-        ) : null}
-        <button
-          type="button"
-          disabled={!primary || busy}
-          onClick={() => void onComplete(primary!, also.filter((row) => row !== primary))}
-          className="inline-flex min-h-11 items-center rounded-2xl bg-brand px-8 text-sm font-semibold text-white disabled:opacity-50"
-        >
-          {onCancel ? 'Save' : 'Continue'}
-        </button>
-      </div>
-    </div>
+      {mobile ? <MobileActionBar>{actions}</MobileActionBar> : <div className="flex justify-end gap-2">{actions}</div>}
+    </section>
   );
 }

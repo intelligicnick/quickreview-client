@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { Eye } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { ApiError } from '../lib/api';
 import { useAuth } from '../lib/auth';
@@ -33,21 +34,22 @@ export function ImpersonationBanner() {
   }
 
   return (
-    <div className="bg-ink px-4 py-2 text-white sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-2">
-        <p className="text-xs sm:text-sm">
-          Viewing as <span className="font-semibold">{user?.name}</span>
+    <div className="viewing-as col-span-full bg-ink px-4 text-[13px] leading-5 text-white">
+      <div className="flex flex-wrap items-center justify-between gap-x-3 md:min-h-9 md:justify-center">
+        <p className="flex min-w-0 items-center gap-2 [overflow-wrap:anywhere]">
+          <Eye size={16} aria-hidden />
+          <span>Viewing as <strong className="font-semibold">{user?.name}</strong></span>
         </p>
         <button
           type="button"
           onClick={() => void exit()}
           disabled={busy}
-          className="inline-flex min-h-8 items-center rounded-lg bg-white px-2.5 py-1.5 text-xs font-semibold text-ink disabled:opacity-60 sm:text-sm"
+          className="inline-flex min-h-11 items-center rounded-lg font-semibold underline focus-visible:outline-white disabled:opacity-60 md:min-h-6 md:border md:border-muted md:px-2.5 md:text-xs md:no-underline"
         >
           {busy ? 'Returning…' : 'Exit to Super Admin'}
         </button>
       </div>
-      {error ? <p className="mt-2 text-sm text-red-200">{error}</p> : null}
+      {error ? <p className="pb-2 text-sm md:text-center">{error}</p> : null}
     </div>
   );
 }

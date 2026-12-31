@@ -1,96 +1,242 @@
-import type { PriceVariant } from '../../lib/menu-pricing';
+import { useId, useRef, useState, type FormEvent } from 'react';
+import { Pencil } from 'lucide-react';
+import { api } from '../../lib/api';
+import { snapshotJson } from '../../lib/form-snapshot';
+import { itemPriceOptionsFromDraft, parsePriceInput, type ProductOptionDraft, variantPricesFromDraft } from '../../lib/menu-pricing';
+import type { Hub, MenuCategory, MenuItem } from '../../pages/QuickMenuPage';
+import { Alert, Button, Field, Segmented, useIsMobile } from '../ui';
+import { CategoryDialog } from './CatalogCategories';
+import { CatalogDialog } from './CatalogDialog';
+import { CategoryField } from './CategoryPicker';
 import { ItemPriceVariantsEditor } from './ItemPriceVariantsEditor';
+import { MenuItemPhotoUpload, uploadItemPhoto } from './MenuItemPhotoUpload';
 import { MenuItemPriceInputs } from './MenuItemPriceInputs';
+import { control, errorText, FieldGroup, labelText, menuBase, SwitchRow } from './catalog-ui';
 
-export type CatalogAddItemDraft = {
+type Draft = {
   name: string;
   description: string;
   price: string;
   isNonVeg: boolean;
+  isAvailable: boolean;
+  isFeatured: boolean;
   variantPrices: Record<string, string>;
-  productOptions: { id?: string; name: string; price: string }[];
+  productOptions: ProductOptionDraft[];
 };
 
 type Props = {
-  inputId: string;
-  itemLabel: string;
-  addLabel: string;
-  showVegBadge: boolean;
-  categoryScoped: boolean;
-  variants: PriceVariant[];
-  draft: CatalogAddItemDraft;
-  onDraftChange: (next: CatalogAddItemDraft) => void;
-  onAdd: () => void;
+  hub: Hub;
+  category?: MenuCategory;
+  item?: MenuItem;
+  onClose: () => void;
+  onDelete?: () => void;
+  onSaved: (categoryId: string, again: boolean, warning?: string) => void;
+  refresh: (message?: string) => Promise<void>;
 };
 
-export function CatalogAddItemForm({
-  inputId,
-  itemLabel,
-  addLabel,
-  showVegBadge,
-  categoryScoped,
-  variants,
-  draft,
-  onDraftChange,
-  onAdd,
-}: Props) {
+function initialDraft(item: MenuItem | undefined, categoryScoped: boolean): Draft {
+  const variantPrices: Record<string, string> = {};
+  for (const row of item?.variantPrices ?? []) variantPrices[row.variantId] = String(row.priceInr);
+  return {
+    name: item?.name ?? '',
+    description: item?.description ?? '',
+    price: String(item?.priceInr ?? ''),
+    isNonVeg: item?.isNonVeg ?? false,
+    isAvailable: item?.isAvailable ?? true,
+    isFeatured: item?.isFeatured ?? false,
+    variantPrices,
+    productOptions: categoryScoped ? [] : (item?.priceVariants ?? []).map(({ id, name }) => ({ id, name, price: variantPrices[id] ?? '' })),
+  };
+}
+
+export function CatalogAddItemForm({ hub, category, item, onClose, onDelete, onSaved, refresh }: Props) {
+  const mobile = useIsMobile();
+  const { copy } = hub;
+  const categoryScoped = hub.priceVariantScope === 'category';
+  const formId = useId();
+  const form = useRef<HTMLFormElement>(null);
+  const submitting = useRef(false);
+  const again = useRef(false);
+  // Photo updates replace the hub and item objects. Only seed editable fields when opening.
+  const [initial, setInitial] = useState(() => ({
+    categoryId: item?.categoryId ?? category?.id ?? hub.categories[0]?.id ?? '',
+    draft: initialDraft(item, categoryScoped),
+  }));
+  const [categoryId, setCategoryId] = useState(initial.categoryId);
+  const [draft, setDraft] = useState(initial.draft);
+  const [photo, setPhoto] = useState<File | null>(null);
+  const [picking, setPicking] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [photoBusy, setPhotoBusy] = useState(false);
+  const [editingSizes, setEditingSizes] = useState(false);
+  const [error, setError] = useState('');
+  const [saved, setSaved] = useState('');
+  const selected = hub.categories.find((row) => row.id === categoryId);
+  const variants = selected?.priceVariants ?? [];
+  const dirty = Boolean(photo) || categoryId !== initial.categoryId || snapshotJson(draft) !== snapshotJson(initial.draft);
+  const busy = saving || photoBusy;
+  const noun = copy.itemLabel.toLowerCase();
+  const place = copy.productName.toLowerCase();
+  const feature = copy.tabs.find((t) => t.id === 'featured' && t.enabled);
+  const focusName = () => form.current?.querySelector<HTMLInputElement>('input[name="name"]')?.focus();
+
+  function change(patch: Partial<Draft>) {
+    setError('');
+    setSaved('');
+    setDraft((prev) => ({ ...prev, ...patch }));
+  }
+
+  async function submit(e: FormEvent<HTMLFormElement>) {
+    e.preventDefault();
+    const repeat = again.current;
+    again.current = false;
+    if (busy || submitting.current || picking || (item && !dirty)) return;
+    if (!selected) {
+      setError(`Choose a ${copy.categoryLabel.toLowerCase()} first.`);
+      if (!item) setPicking(true);
+      return;
+    }
+    const name = draft.name.trim();
+    if (!name) {
+      setError(`Enter a name for this ${noun}.`);
+      focusName();
+      return;
+    }
+    const body: Record<string, unknown> = {
+      name, description: draft.description.trim(), isNonVeg: draft.isNonVeg, isAvailable: draft.isAvailable,
+      ...(feature && { isFeatured: draft.isFeatured }),
+    };
+    if (categoryScoped && variants.length) {
+      const prices = variantPricesFromDraft(variants, draft.price, draft.variantPrices);
+      if (!prices) return setError('Enter a price of zero or more for each size.');
+      body.variantPrices = prices;
+    } else if (!categoryScoped && draft.productOptions.length) {
+      const names = draft.productOptions.map((option) => option.name.trim().toLowerCase());
+      if (names.includes('')) return setError('Name every size.');
+      if (new Set(names).size !== names.length) return setError('Use a different name for each size.');
+      const options = itemPriceOptionsFromDraft(draft.productOptions, draft.price);
+      if (!options) return setError('Enter a price of zero or more for each size.');
+      body.itemPriceOptions = options;
+    } else {
+      const price = parsePriceInput(draft.price);
+      if (price === null && (!categoryScoped || draft.price.trim())) return setError('Enter a price of zero or more.');
+      body.priceInr = price;
+      if (!categoryScoped && item) body.itemPriceOptions = [];
+    }
+
+    submitting.current = true;
+    setSaving(true);
+    setError('');
+    let warning: string | undefined;
+    try {
+      const path = item ? `items/${item.id}` : `categories/${selected.id}/items`;
+      const result = await api<{ id: string }>(`${menuBase(hub)}/${path}`, { method: item ? 'PATCH' : 'POST', body });
+      if (photo) {
+        // The item exists now, so a failed upload must not lead to a second create.
+        await uploadItemPhoto(hub.locationId, result.id, 0, photo).catch(() => {
+          warning = `“${name}” was saved, but its photo didn’t upload. Edit it to try again.`;
+        });
+      }
+    } catch (err) {
+      submitting.current = false;
+      setSaving(false);
+      setError(errorText(err));
+      return;
+    }
+    if (repeat) {
+      const next = { categoryId: selected.id, draft: initialDraft(undefined, categoryScoped) };
+      setInitial(next);
+      setDraft(next.draft);
+      setPhoto(null);
+      submitting.current = false;
+      setSaving(false);
+      if (warning) setError(warning); else setSaved(`“${name}” saved. Add the next ${noun}.`);
+      requestAnimationFrame(focusName);
+    }
+    onSaved(selected.id, repeat, warning);
+  }
+
   return (
-    <div className="mt-3 rounded-xl border border-dashed border-line/80 bg-paper/50 p-2.5">
-      <div className="flex flex-wrap items-center gap-2">
-        <input
-          id={inputId}
-          placeholder={itemLabel}
-          className="min-w-[8rem] flex-1 rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm"
-          value={draft.name}
-          onChange={(e) => onDraftChange({ ...draft, name: e.target.value })}
-        />
-        {categoryScoped ? (
-          <MenuItemPriceInputs
-            compact
-            variants={variants}
-            singlePrice={draft.price}
-            variantPrices={draft.variantPrices}
-            onSinglePriceChange={(price) => onDraftChange({ ...draft, price })}
-            onVariantPriceChange={(variantId, value) =>
-              onDraftChange({
-                ...draft,
-                variantPrices: { ...draft.variantPrices, [variantId]: value },
-              })
-            }
-          />
-        ) : (
-          <ItemPriceVariantsEditor
-            options={draft.productOptions}
-            singlePrice={draft.price}
-            onOptionsChange={(productOptions) => onDraftChange({ ...draft, productOptions })}
-            onSinglePriceChange={(price) => onDraftChange({ ...draft, price })}
-          />
-        )}
-        {showVegBadge ? (
-          <label className="inline-flex shrink-0 items-center gap-1.5 text-xs text-ink">
-            <input
-              type="checkbox"
-              checked={draft.isNonVeg}
-              onChange={(e) => onDraftChange({ ...draft, isNonVeg: e.target.checked })}
-            />
-            Non-veg
-          </label>
-        ) : null}
-        <button
-          type="button"
-          onClick={onAdd}
-          className="shrink-0 rounded-lg bg-brand px-3 py-1.5 text-xs font-semibold text-white"
-        >
-          {addLabel}
-        </button>
-      </div>
-      <input
-        type="text"
-        placeholder="Description (optional)"
-        className="mt-2 w-full rounded-lg border border-line bg-white px-2.5 py-1.5 text-sm text-muted"
-        value={draft.description}
-        onChange={(e) => onDraftChange({ ...draft, description: e.target.value })}
-      />
-    </div>
+    <CatalogDialog
+      title={item ? `Edit ${noun}` : copy.addItem}
+      description={mobile ? undefined : item ? item.name : `Appears on your ${place} when you save`}
+      busy={busy} dirty={dirty} error={error} onClose={onClose}
+      onDelete={item && mobile ? onDelete : undefined} deleteLabel={`Delete ${noun}`}
+      submit={{
+        form: formId, label: `Save ${noun}`, disabled: picking || (Boolean(item) && !dirty) || !hub.categories.length,
+        extra: !item && !mobile && (
+          <Button type="submit" form={formId} variant="secondary" disabled={busy || picking || !hub.categories.length}
+            onClick={() => { again.current = Boolean(form.current?.checkValidity()); }}>Save and add another</Button>
+        ),
+      }}>
+      <form id={formId} ref={form} onSubmit={submit}>
+        {/* Keeps Enter from triggering "Save and add another", the first submit in the footer. */}
+        <button type="submit" hidden tabIndex={-1} aria-hidden />
+        <fieldset className="flex min-w-0 flex-col gap-4 md:gap-5" disabled={saving}>
+          {saved && <Alert variant="success">{saved}</Alert>}
+          <div className="flex flex-col gap-4 md:flex-row">
+            <MenuItemPhotoUpload
+              locationId={hub.locationId} itemId={item?.id} pending={photo} onPending={setPhoto}
+              imageUrls={item?.imageUrls?.length ? item.imageUrls : item?.imageUrl ? [item.imageUrl] : []}
+              onUpdated={() => refresh()} onBusyChange={setPhotoBusy} />
+            <div className="flex min-w-0 flex-1 flex-col gap-4 md:gap-3">
+              <Field label="Name" name="name" required maxLength={160} data-autofocus={item && mobile ? undefined : true}
+                value={draft.name} onChange={(e) => change({ name: e.target.value })} />
+              {item ? (
+                <Field label={copy.categoryLabel} value={selected?.name ?? 'Unavailable'} readOnly disabled />
+              ) : hub.categories.length ? (
+                <CategoryField hub={hub} selected={selected} open={picking} setOpen={setPicking}
+                  onSelect={(id) => { setCategoryId(id); setError(''); }} />
+              ) : <Alert variant="error">Create a {copy.categoryLabel.toLowerCase()} first.</Alert>}
+            </div>
+          </div>
+          <FieldGroup label="Description (optional)">
+            <textarea rows={2} maxLength={500} className={`${control} w-full resize-y px-3 py-2`}
+              title="Use ; for a new line and - for bullets."
+              value={draft.description} onChange={(e) => change({ description: e.target.value })} />
+          </FieldGroup>
+          {copy.showVegBadge && (
+            <div className="flex flex-col gap-1.5">
+              <span className={labelText}>Type</span>
+              <Segmented aria-label="Type" className="md:self-start" value={draft.isNonVeg ? 'nonveg' : 'veg'}
+                onChange={(next) => change({ isNonVeg: next === 'nonveg' })}
+                options={[{ id: 'veg', label: 'Veg' }, { id: 'nonveg', label: 'Non-veg' }]} />
+            </div>
+          )}
+          <section className="flex flex-col gap-3 md:border-t md:border-line md:pt-5">
+            <div>
+              <h3 className="text-base/[23px] font-semibold">Prices</h3>
+              <p className="text-[13px]/[19px] text-muted max-md:hidden">
+                {categoryScoped ? `Sizes are shared by every ${noun} in this ${copy.categoryLabel.toLowerCase()}` : 'One price, or one for each size'}
+              </p>
+            </div>
+            {categoryScoped ? selected ? (
+              <>
+                <MenuItemPriceInputs variants={variants} singlePrice={draft.price} variantPrices={draft.variantPrices}
+                  onSinglePriceChange={(price) => change({ price })}
+                  onVariantPriceChange={(id, value) => change({ variantPrices: { ...draft.variantPrices, [id]: value } })} />
+                <Button variant="link" className="self-start" onClick={() => setEditingSizes(true)}>
+                  <Pencil aria-hidden />{variants.length ? 'Edit sizes' : 'Add sizes'}
+                </Button>
+              </>
+            ) : <p className="text-muted">Choose a {copy.categoryLabel.toLowerCase()} to set prices.</p> : (
+              <ItemPriceVariantsEditor options={draft.productOptions} singlePrice={draft.price}
+                onOptionsChange={(productOptions) => change({ productOptions })}
+                onSinglePriceChange={(price) => change({ price })} />
+            )}
+          </section>
+          <div className="flex flex-col gap-4 md:border-t md:border-line md:pt-5">
+            <SwitchRow title="Available" hint={`Guests can see and ${hub.menuCartEnabled ? 'order' : 'browse'} it`}
+              checked={draft.isAvailable} onChange={(isAvailable) => change({ isAvailable })} />
+            {feature && <SwitchRow title={feature.label} hint={mobile ? 'Pinned to the top' : `Pins it to the top of your ${place}`}
+              checked={draft.isFeatured} onChange={(isFeatured) => change({ isFeatured })} />}
+          </div>
+        </fieldset>
+      </form>
+      {editingSizes && selected && (
+        <CategoryDialog hub={hub} change={{ kind: 'edit', category: selected }} onClose={() => setEditingSizes(false)}
+          onSaved={() => { setEditingSizes(false); void refresh(); }} />
+      )}
+    </CatalogDialog>
   );
 }

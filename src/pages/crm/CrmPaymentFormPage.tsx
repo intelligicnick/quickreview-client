@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useCrmCreateDrawer } from '../../components/crm/CrmCreateDrawer';
+import { useCrmActions } from '../../components/crm/CrmActions';
 import { crmPath } from '../../lib/crm/paths';
 
 /** Deep link: opens the payment drawer and returns to sales or the customer profile. */
 export function CrmPaymentFormPage() {
-  const { openPayment } = useCrmCreateDrawer();
+  const { openPayment } = useCrmActions();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const customerId = params.get('customer') ?? undefined;

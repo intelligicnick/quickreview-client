@@ -1,5 +1,5 @@
 import type { ScannedContactFields } from '../scanned-vcard';
-import type { QuickScanContact } from './types';
+import { emptyQuickScanContact, type QuickScanContact } from './types';
 
 /** Map rich local contact into existing API DTO shape (no schema change). */
 export function quickScanToServerFields(contact: QuickScanContact): ScannedContactFields & {
@@ -28,5 +28,19 @@ export function quickScanToServerFields(contact: QuickScanContact): ScannedConta
     services: contact.services,
     products: contact.products,
     other: otherParts.length ? otherParts.join(' | ') : null,
+  };
+}
+
+export function serverFieldsToQuickScan(fields: ScannedContactFields): QuickScanContact {
+  return {
+    ...emptyQuickScanContact(),
+    fullName: fields.fullName,
+    mobiles: fields.phones,
+    emails: fields.emails,
+    websites: fields.websites,
+    addressFull: fields.address,
+    services: fields.services,
+    products: fields.products,
+    notes: fields.other,
   };
 }

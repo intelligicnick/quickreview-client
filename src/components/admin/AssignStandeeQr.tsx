@@ -21,7 +21,7 @@ type Props = {
 };
 
 function kindLabel(isMenuQr: boolean | null): string {
-  if (isMenuQr === true) return 'Commerce';
+  if (isMenuQr === true) return 'QuickPick';
   if (isMenuQr === false) return 'Review';
   return 'Revisit';
 }
@@ -109,7 +109,7 @@ export function AssignStandeeQr({ locationId, locationName, existingCodes, onAss
           className="min-h-10 rounded-xl border border-line bg-white px-3 text-sm"
         >
           <option value="review">Review QR</option>
-          <option value="menu">Commerce QR</option>
+          <option value="menu">QuickPick QR</option>
         </select>
         <button
           type="button"

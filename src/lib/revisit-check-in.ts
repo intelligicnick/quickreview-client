@@ -1,23 +1,25 @@
 import { api } from './api';
 
+export type RevisitProgress = {
+  hasRewards: boolean;
+  nextReward: {
+    name: string;
+    description: string | null;
+    threshold: number;
+    rewardValue: string | null;
+  } | null;
+  remaining: number;
+  progressCurrent: number;
+  progressTarget: number;
+};
+
 export type RevisitCheckInResult = {
   outcome: string;
   businessName: string;
   customer: { name: string | null; mobileMasked: string };
   totalVisits: number;
   alreadyCheckedInToday: boolean;
-  progress: {
-    hasRewards: boolean;
-    nextReward: {
-      name: string;
-      description: string | null;
-      threshold: number;
-      rewardValue: string | null;
-    } | null;
-    remaining: number;
-    progressCurrent: number;
-    progressTarget: number;
-  };
+  progress: RevisitProgress;
   unlockedReward: {
     name: string;
     rewardCode: string;

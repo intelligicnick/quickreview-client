@@ -1,160 +1,209 @@
-import { useEffect, useRef, useState } from 'react';
-import { Camera, ImagePlus, Loader2 } from 'lucide-react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { Camera, History, Image as ImageIcon, LoaderCircle, X, Zap, ZapOff } from 'lucide-react';
+import { attachStreamToVideo, listCameras, requestCardCameraStream } from '../lib/camera-stream';
+import { Button, IconButton, MobileHeader, useIsMobile } from './ui';
 
-type CardCameraCaptureProps = {
-  active: boolean;
-  sideLabel: string;
+export type CameraProblem = 'blocked' | 'missing' | 'busy';
+
+type Props = {
+  back?: boolean;
+  /** Offers a file instead, for when the camera was opened mid-flow. */
+  allowFile?: boolean;
   onCapture: (file: File) => void;
-  onError: (message: string) => void;
+  onChooseFile: () => void;
+  onProblem: (problem: CameraProblem) => void;
+  onClose: () => void;
+  onHistory?: () => void;
 };
 
-export function CardCameraCapture({ active, sideLabel, onCapture, onError }: CardCameraCaptureProps) {
+function problemFor(err: unknown): CameraProblem {
+  const name = err instanceof DOMException ? err.name : '';
+  if (name === 'NotAllowedError' || name === 'SecurityError') return 'blocked';
+  if (name === 'NotReadableError' || name === 'TrackStartError' || name === 'AbortError') return 'busy';
+  return 'missing';
+}
+
+/** Maps the on-screen frame to video pixels (object-cover), with a margin so card edges survive. */
+function framedArea(video: HTMLVideoElement, frame: HTMLElement) {
+  const v = video.getBoundingClientRect();
+  const f = frame.getBoundingClientRect();
+  const scale = Math.max(v.width / video.videoWidth, v.height / video.videoHeight);
+  const left = (v.width - video.videoWidth * scale) / 2;
+  const top = (v.height - video.videoHeight * scale) / 2;
+  const pad = 0.06;
+  const x = Math.max(0, (f.left - v.left - left - f.width * pad) / scale);
+  const y = Math.max(0, (f.top - v.top - top - f.height * pad) / scale);
+  return {
+    x, y,
+    width: Math.min(video.videoWidth - x, (f.width * (1 + pad * 2)) / scale),
+    height: Math.min(video.videoHeight - y, (f.height * (1 + pad * 2)) / scale),
+  };
+}
+
+const corners = [
+  'top-0 left-0 rounded-tl-xl border-t-4 border-l-4',
+  'top-0 right-0 rounded-tr-xl border-t-4 border-r-4',
+  'bottom-0 left-0 rounded-bl-xl border-b-4 border-l-4',
+  'right-0 bottom-0 rounded-br-xl border-r-4 border-b-4',
+];
+const roundButton = 'grid size-12 place-items-center rounded-full text-white focus-visible:outline-white';
+
+export function CardCameraCapture({ back, allowFile, onCapture, onChooseFile, onProblem, onClose, onHistory }: Props) {
+  const mobile = useIsMobile();
   const videoRef = useRef<HTMLVideoElement>(null);
-  const canvasRef = useRef<HTMLCanvasElement>(null);
-  const fileRef = useRef<HTMLInputElement>(null);
-  const streamRef = useRef<MediaStream | null>(null);
-  const [starting, setStarting] = useState(false);
-  const onErrorRef = useRef(onError);
-  onErrorRef.current = onError;
+  const frameRef = useRef<HTMLDivElement>(null);
+  const dialogRef = useRef<HTMLDialogElement>(null);
+  const trackRef = useRef<MediaStreamTrack | null>(null);
+  const [deviceId, setDeviceId] = useState('');
+  const [activeId, setActiveId] = useState('');
+  const [cameras, setCameras] = useState<MediaDeviceInfo[]>([]);
+  const [ready, setReady] = useState(false);
+  const [torch, setTorch] = useState<boolean | null>(null);
+  const [failed, setFailed] = useState(false);
+  const problem = useRef(onProblem);
+  problem.current = onProblem;
+
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (!dialog) return;
+    dialog.showModal();
+    return () => dialog.close();
+  }, [mobile]);
 
   useEffect(() => {
-    if (!active) {
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
-      if (videoRef.current) videoRef.current.srcObject = null;
-      return;
-    }
-
     let cancelled = false;
-    setStarting(true);
-
+    let stream: MediaStream | undefined;
+    setReady(false);
+    setTorch(null);
     void (async () => {
-      if (!navigator.mediaDevices?.getUserMedia) {
-        setStarting(false);
-        onErrorRef.current('Camera not supported in this browser — use upload instead.');
-        return;
-      }
       try {
-        const stream = await navigator.mediaDevices.getUserMedia({
-          audio: false,
-          video: {
-            facingMode: { ideal: 'environment' },
-            width: { ideal: 4096 },
-            height: { ideal: 2160 },
-          },
-        });
-        if (cancelled) {
-          stream.getTracks().forEach((track) => track.stop());
+        stream = await requestCardCameraStream(deviceId || undefined);
+        if (cancelled || !videoRef.current) {
+          stream.getTracks().forEach((t) => t.stop());
           return;
         }
-        streamRef.current = stream;
-        const video = videoRef.current;
-        if (video) {
-          video.srcObject = stream;
-          await video.play();
-        }
-      } catch {
-        onErrorRef.current('Allow camera access to scan the card, or upload a photo.');
-      } finally {
-        if (!cancelled) setStarting(false);
+        await attachStreamToVideo(stream, videoRef.current);
+        if (cancelled) return;
+        const track = stream.getVideoTracks()[0];
+        const caps = track?.getCapabilities?.() as (MediaTrackCapabilities & { torch?: boolean }) | undefined;
+        trackRef.current = track ?? null;
+        setActiveId(track?.getSettings().deviceId ?? '');
+        setTorch(caps?.torch ? false : null);
+        setReady(true);
+        const found = await listCameras().catch(() => []);
+        if (!cancelled) setCameras(found);
+      } catch (err) {
+        if (!cancelled) problem.current(problemFor(err));
       }
     })();
-
     return () => {
       cancelled = true;
-      streamRef.current?.getTracks().forEach((track) => track.stop());
-      streamRef.current = null;
+      trackRef.current = null;
+      stream?.getTracks().forEach((t) => t.stop());
     };
-  }, [active]);
+  }, [deviceId, mobile]);
 
-  function snapFromVideo() {
-    const video = videoRef.current;
-    const canvas = canvasRef.current;
-    if (!video || !canvas || video.videoWidth === 0) {
-      onError('Camera not ready — wait a moment and try again.');
-      return;
+  async function toggleTorch() {
+    const next = !torch;
+    try {
+      await trackRef.current?.applyConstraints({ advanced: [{ torch: next } as MediaTrackConstraintSet] });
+      setTorch(next);
+    } catch {
+      setTorch(null);
     }
-    const w = video.videoWidth;
-    const h = video.videoHeight;
-    const minEdge = Math.min(w, h);
-    const upscale = minEdge > 0 && minEdge < 1600 ? 1600 / minEdge : 1;
-    canvas.width = Math.round(w * upscale);
-    canvas.height = Math.round(h * upscale);
+  }
+
+  function capture() {
+    const video = videoRef.current;
+    if (!video?.videoWidth || !frameRef.current) return;
+    const area = framedArea(video, frameRef.current);
+    const scale = Math.min(2, Math.max(1, 1600 / area.width));
+    const canvas = document.createElement('canvas');
+    canvas.width = Math.round(area.width * scale);
+    canvas.height = Math.round(area.height * scale);
     const ctx = canvas.getContext('2d');
     if (!ctx) return;
-    ctx.imageSmoothingEnabled = true;
     ctx.imageSmoothingQuality = 'high';
-    ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
-    canvas.toBlob(
-      (blob) => {
-        if (!blob) {
-          onError('Could not capture photo');
-          return;
-        }
-        onCapture(new File([blob], `card-${Date.now()}.jpg`, { type: 'image/jpeg' }));
-      },
-      'image/jpeg',
-      0.97,
+    ctx.drawImage(video, area.x, area.y, area.width, area.height, 0, 0, canvas.width, canvas.height);
+    setFailed(false);
+    canvas.toBlob((blob) => {
+      if (blob) onCapture(new File([blob], `card-${Date.now()}.jpg`, { type: 'image/jpeg' }));
+      else setFailed(true);
+    }, 'image/jpeg', 0.95);
+  }
+
+  const video = <video ref={videoRef} playsInline muted aria-label="Camera view" className="absolute inset-0 size-full object-cover" />;
+  const spinner = !ready && (
+    <span role="status" className="absolute inset-0 grid place-items-center text-white">
+      <LoaderCircle size={28} className="motion-safe:animate-spin" aria-hidden />
+      <span className="sr-only">Starting camera</span>
+    </span>
+  );
+  const error = failed && <p role="alert" className="rounded-lg bg-red-50 px-3 py-1 text-sm text-red-700">Couldn’t take the photo. Try again.</p>;
+
+  if (mobile) {
+    return (
+      <>
+        <MobileHeader close title={back ? 'Scan the back' : 'Scan a card'} onBack={onClose}
+          actions={onHistory && <IconButton variant="ghost" aria-label="Recent scans" onClick={onHistory}><History aria-hidden /></IconButton>} />
+        <div data-hide-nav
+          className="relative -mx-4 -mt-3 -mb-[calc(16px+var(--mobile-nav-height))] flex min-h-[calc(100dvh-56px-env(safe-area-inset-top))] flex-col items-center justify-center gap-7 overflow-hidden bg-ink p-6">
+          {video}
+          <div aria-hidden className="absolute inset-0 bg-ink/40" />
+          <p className="relative text-center text-base text-white">
+            {back ? 'Fit the back of the card inside the frame' : 'Fit the business card inside the frame'}
+          </p>
+          <div ref={frameRef} className="relative aspect-[326/196] w-full max-w-[326px]">
+            {corners.map((c) => <span key={c} aria-hidden className={`absolute size-8 border-white ${c}`} />)}
+            {spinner}
+          </div>
+          <div className="relative grid grid-cols-[48px_78px_48px] items-center gap-10">
+            <button type="button" aria-label="Choose from gallery" onClick={onChooseFile} className={`${roundButton} bg-white/15`}>
+              <ImageIcon size={22} aria-hidden />
+            </button>
+            <button type="button" aria-label="Take photo" disabled={!ready} onClick={capture}
+              className="size-[78px] rounded-full border-[3px] border-white p-1 focus-visible:outline-white disabled:opacity-60">
+              <span className="block size-full rounded-full bg-white" />
+            </button>
+            {torch !== null && (
+              <button type="button" aria-label={torch ? 'Turn off flash' : 'Turn on flash'} aria-pressed={torch} onClick={() => void toggleTorch()}
+                className={`${roundButton} ${torch ? 'bg-white/35' : 'bg-white/15'}`}>
+                {torch ? <ZapOff size={22} aria-hidden /> : <Zap size={22} aria-hidden />}
+              </button>
+            )}
+          </div>
+          {error && <div className="relative">{error}</div>}
+        </div>
+      </>
     );
   }
 
-  function onFilePicked(file: File | undefined) {
-    if (!file) return;
-    onCapture(file);
-    if (fileRef.current) fileRef.current.value = '';
-  }
-
   return (
-    <div className="mt-4">
-      <p className="mb-2 inline-flex rounded-full bg-white/10 px-3 py-1 text-xs font-semibold text-white">
-        {sideLabel}
-      </p>
-      <div className="mx-auto w-full max-w-[440px]">
-        <div className="relative overflow-hidden rounded-2xl bg-ink">
-          <video ref={videoRef} playsInline muted className="aspect-[1.75/1] w-full object-cover" />
-          {starting ? (
-            <div className="absolute inset-0 flex items-center justify-center bg-ink/50">
-              <Loader2 className="h-8 w-8 animate-spin text-white" />
-            </div>
-          ) : null}
-          <div className="pointer-events-none absolute inset-0 flex items-center justify-center p-6" aria-hidden>
-            <div className="relative h-full w-full max-h-[85%] max-w-full">
-              <span className="absolute left-0 top-0 h-6 w-6 border-l-2 border-t-2 border-white" />
-              <span className="absolute right-0 top-0 h-6 w-6 border-r-2 border-t-2 border-white" />
-              <span className="absolute bottom-0 left-0 h-6 w-6 border-b-2 border-l-2 border-white" />
-              <span className="absolute bottom-0 right-0 h-6 w-6 border-b-2 border-r-2 border-white" />
-            </div>
-          </div>
+    <dialog ref={dialogRef} aria-labelledby="scan-camera-title" aria-describedby="scan-camera-hint"
+      onCancel={(e) => { e.preventDefault(); onClose(); }}
+      className="m-auto w-[min(680px,calc(100vw-32px))] max-w-none overflow-hidden rounded-xl bg-white p-0 text-ink shadow-(--shadow-menu-and-sheet) backdrop:bg-ink/45">
+      <div className="flex items-center gap-3 py-3.5 pr-3 pl-6">
+        <div className="min-w-0 flex-1">
+          <h2 id="scan-camera-title" className="text-[17px]/[25px] font-semibold">{back ? 'Scan the back side' : 'Scan with camera'}</h2>
+          <p id="scan-camera-hint" className="text-[13px]/[19px] text-muted">Hold the card flat and fill the frame</p>
         </div>
+        <IconButton variant="ghost" aria-label="Close" onClick={onClose}><X aria-hidden /></IconButton>
       </div>
-      <canvas ref={canvasRef} className="hidden" />
-
-      <button
-        type="button"
-        disabled={starting || !active}
-        onClick={() => snapFromVideo()}
-        className="mx-auto mt-4 flex min-h-11 w-full max-w-[440px] items-center justify-center gap-2 rounded-[10px] bg-brand text-sm font-semibold text-white disabled:opacity-60"
-      >
-        <Camera className="h-[18px] w-[18px] stroke-[1.8]" aria-hidden />
-        Capture photo
-      </button>
-
-      <button
-        type="button"
-        onClick={() => fileRef.current?.click()}
-        className="mx-auto mt-2 flex w-full max-w-[440px] items-center justify-center gap-2 py-2 text-sm font-semibold text-muted"
-      >
-        <ImagePlus className="h-[18px] w-[18px] stroke-[1.8]" aria-hidden />
-        Upload from gallery
-      </button>
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        className="hidden"
-        onChange={(e) => onFilePicked(e.target.files?.[0])}
-      />
-      <p className="mt-3 text-center text-xs text-muted">OCR runs in your browser — nothing is uploaded until you save to CRM.</p>
-    </div>
+      <div className="relative grid h-[min(400px,60dvh)] place-items-center overflow-hidden bg-ink">
+        {video}
+        <div ref={frameRef} className="relative aspect-[480/274] w-[min(480px,80%)] rounded-xl border-[3px] border-white">{spinner}</div>
+        {error && <div className="absolute bottom-3">{error}</div>}
+      </div>
+      <div className="flex items-center gap-3 px-6 py-3.5">
+        {cameras.length > 0 && (
+          <select aria-label="Camera" className="field max-w-[200px]" value={deviceId || activeId} onChange={(e) => setDeviceId(e.target.value)}>
+            {cameras.map((c, i) => <option key={c.deviceId} value={c.deviceId}>{c.label || `Camera ${i + 1}`}</option>)}
+          </select>
+        )}
+        <span className="flex-1" />
+        {allowFile && <Button variant="ghost" onClick={onChooseFile}><ImageIcon aria-hidden />Choose photo</Button>}
+        <Button className="md:min-h-10!" disabled={!ready} onClick={capture}><Camera aria-hidden />Take photo</Button>
+      </div>
+    </dialog>
   );
 }

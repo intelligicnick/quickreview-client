@@ -20,17 +20,37 @@ export function formatRelativeDay(iso: string): string {
   return formatShortDate(iso);
 }
 
-/** e.g. TOMORROW · TUE 20 OCT */
+const RELATIVE = ['Today', 'Tomorrow', 'Yesterday'];
+
+/** e.g. 31 Dec */
+export function formatDayMonth(iso: string): string {
+  return new Date(iso).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' });
+}
+
+/** e.g. Tomorrow, 31 Dec */
+export function formatNearDate(iso: string): string {
+  const rel = formatRelativeDay(iso);
+  return RELATIVE.includes(rel) ? `${rel}, ${formatDayMonth(iso)}` : rel;
+}
+
+/** e.g. Tomorrow, Thu 31 Dec */
 export function formatFollowUpGroupHeading(iso: string): string {
+  const rel = formatRelativeDay(iso);
   const d = new Date(iso);
-  const rel = formatRelativeDay(iso).toUpperCase();
-  const weekday = d.toLocaleDateString('en-IN', { weekday: 'short' }).toUpperCase();
-  const day = d.getDate();
-  const month = d.toLocaleDateString('en-IN', { month: 'short' }).toUpperCase();
-  if (rel === 'TODAY' || rel === 'TOMORROW' || rel === 'YESTERDAY') {
-    return `${rel} · ${weekday} ${day} ${month}`;
-  }
-  return `${weekday} ${day} ${month}`;
+  const day = `${d.toLocaleDateString('en-IN', { weekday: 'short' })} ${formatDayMonth(iso)}`;
+  if (RELATIVE.includes(rel)) return `${rel}, ${day}`;
+  return d.getFullYear() === new Date().getFullYear() ? day : `${day} ${d.getFullYear()}`;
+}
+
+/** e.g. Tomorrow, 11 am */
+export function formatFollowUpTime(iso: string): string {
+  const d = new Date(iso);
+  const time = d.toLocaleTimeString('en-IN', { hour: 'numeric', minute: d.getMinutes() ? '2-digit' : undefined, hour12: true });
+  return `${formatRelativeDay(iso)}, ${time.toLowerCase()}`;
+}
+
+export function plural(count: number, one: string, many = `${one}s`): string {
+  return `${count} ${count === 1 ? one : many}`;
 }
 
 export function startOfDay(d: Date): Date {

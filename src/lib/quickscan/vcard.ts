@@ -1,6 +1,6 @@
 import type { QuickScanContact } from './types';
 
-export function vcardFilename(contact: QuickScanContact): string {
+export function vcardFilename(contact: Pick<QuickScanContact, 'fullName' | 'company'>): string {
   const base = (contact.fullName || contact.company || 'contact')
     .toLowerCase()
     .replace(/[^a-z0-9]+/g, '-')

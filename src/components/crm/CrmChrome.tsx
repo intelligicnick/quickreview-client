@@ -1,120 +1,49 @@
+import { CalendarClock, Ellipsis, FileText, IndianRupee, LayoutDashboard, Plus, ReceiptText, Users } from 'lucide-react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { useCrmCreateDrawer } from './CrmCreateDrawer';
-import { PageHeader } from '../PageHeader';
-import { Button } from '../ui/Button';
-import { Tabs } from '../ui/Tabs';
 import { useCrm } from '../../lib/crm/context';
-import { useLocationContext } from '../../lib/location-context';
-import { crmPath } from '../../lib/crm/paths';
-import { CommerceSyncBanner } from './CommerceSyncBanner';
+import { formatInr } from '../../lib/crm/format';
+import { CRM_BASE, crmPath } from '../../lib/crm/paths';
+import { crmSummary } from '../../lib/crm/view';
+import { PageHeader } from '../PageHeader';
+import { Button, StatTile, Tabs } from '../ui';
+import { useCrmActions } from './CrmActions';
 
-const TAB_SEGMENTS = [
-  { id: 'overview', segment: '' },
-  { id: 'customers', segment: 'customers' },
-  { id: 'quotations', segment: 'quotations' },
-  { id: 'invoices', segment: 'invoices' },
-  { id: 'follow-ups', segment: 'follow-ups' },
-] as const;
+export const crmSegment = (pathname: string) => pathname.slice(CRM_BASE.length).replace(/^\/|\/$/g, '');
 
-const TAB_LABELS: Record<string, string> = {
-  overview: 'Overview',
-  customers: 'Customers',
-  quotations: 'Quotations',
-  invoices: 'Invoices',
-  'follow-ups': 'Follow-ups',
-};
+const TABS = ['', 'customers', 'quotations', 'invoices', 'follow-ups'];
 
-function needsCatalogSync(pathname: string) {
-  const base = crmPath();
-  return (
-    pathname === base ||
-    pathname === `${base}/` ||
-    pathname.startsWith(crmPath('quotations')) ||
-    pathname.startsWith(crmPath('products'))
-  );
-}
-
+/** Desktop header, summary tiles and tabs shared by the main CRM pages. */
 export function CrmChrome() {
-  const location = useLocation();
+  const { pathname } = useLocation();
   const navigate = useNavigate();
-  const { openCustomer, openQuotation, openSale, openPayment } = useCrmCreateDrawer();
   const { state } = useCrm();
-  const { selected } = useLocationContext();
-  const hideChrome =
-    location.pathname.includes('/onboarding') ||
-    location.pathname.includes('/new') ||
-    location.pathname.includes('/edit') ||
-    location.pathname.endsWith('/search') ||
-    /\/customers\/[^/]+$/.test(location.pathname);
-
-  if (hideChrome) return null;
-
-  const quotes = state.quotations.filter((q) => q.documentType === 'quotation');
-  const invoices = state.quotations.filter((q) => q.documentType === 'invoice');
-  const openQuotes = quotes.filter((q) => q.status === 'sent' || q.status === 'draft');
-  const unpaidInvoices = invoices.filter((i) => i.status !== 'paid');
-  const openFollowUps = state.followUps.filter((f) => !f.completedAt).length;
-
-  const counts: Record<string, number | undefined> = {
-    customers: state.customers.length,
-    quotations: openQuotes.length,
-    invoices: unpaidInvoices.length,
-    'follow-ups': openFollowUps,
-  };
-
-  const activeTab =
-    TAB_SEGMENTS.find((t) =>
-      t.segment === ''
-        ? location.pathname === crmPath() || location.pathname === `${crmPath()}/`
-        : location.pathname.startsWith(crmPath(t.segment)),
-    )?.id ?? 'overview';
-
-  const tabItems = TAB_SEGMENTS.map((tab) => {
-    const count = counts[tab.id];
-    const base = TAB_LABELS[tab.id] ?? tab.id;
-    return { id: tab.id, label: count != null && tab.id !== 'overview' ? `${base} · ${count}` : base };
-  });
-
-  const showSync = needsCatalogSync(location.pathname);
+  const a = useCrmActions();
+  const s = crmSummary(state);
+  const segment = crmSegment(pathname);
+  const go = (seg: string) => navigate(crmPath(seg));
 
   return (
-    <div className="mb-6 space-y-4">
-      <PageHeader
-        breadcrumb="Sell & follow up / CRM"
-        title="CRM"
-        description={
-          selected
-            ? `Customers, quotations, invoices and follow-ups for ${selected.name}.`
-            : 'Customers, quotations, invoices and follow-ups for this location.'
-        }
-        actions={
-          <>
-            <Button variant="secondary" size="sm" type="button" onClick={openCustomer}>
-              + Customer
-            </Button>
-            <Button size="sm" type="button" onClick={() => openQuotation()}>
-              + Quotation
-            </Button>
-            <Button variant="secondary" size="sm" type="button" onClick={() => openSale()}>
-              + Sale
-            </Button>
-            <Button variant="secondary" size="sm" type="button" onClick={() => openPayment()}>
-              + Payment
-            </Button>
-          </>
-        }
-      />
-      <Tabs
-        className="w-full"
-        aria-label="CRM sections"
-        value={activeTab}
-        onChange={(id) => {
-          const row = TAB_SEGMENTS.find((t) => t.id === id);
-          navigate(row?.segment ? crmPath(row.segment) : crmPath());
-        }}
-        items={tabItems}
-      />
-      {showSync ? <CommerceSyncBanner /> : null}
-    </div>
+    <>
+      <PageHeader title="CRM" description="Customers, quotations, invoices and follow-ups" actions={<>
+        <Button variant="secondary" aria-label="Add customer" onClick={a.openCustomer}><Plus aria-hidden />Customer</Button>
+        <Button variant="secondary" aria-label="Add sale" onClick={() => a.openSale()}><Plus aria-hidden />Sale</Button>
+        <Button variant="secondary" aria-label="Add payment" onClick={() => a.openPayment()}><Plus aria-hidden />Payment</Button>
+        <Button aria-label="Add quotation" onClick={() => a.openQuotation()}><Plus aria-hidden />Quotation</Button>
+      </>} />
+      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
+        <StatTile tone="green" icon={<Users />} label="Customers" value={state.customers.length} onClick={() => go('customers')} />
+        <StatTile tone="purple" icon={<FileText />} label="Open quotes" value={formatInr(s.openQuotesValue)} onClick={() => go('quotations')} />
+        <StatTile tone="blue" icon={<ReceiptText />} label="Unpaid invoices" value={formatInr(s.unpaidValue)} onClick={() => go('invoices')} />
+        <StatTile tone="amber" icon={<IndianRupee />} label="Sales due" value={formatInr(s.salesDue)} onClick={() => go('sales?filter=pending')} />
+      </div>
+      <Tabs aria-label="CRM sections" className="max-xl:flex-wrap" value={TABS.includes(segment) ? segment : 'more'} onChange={go} items={[
+        { id: '', label: 'Overview', icon: <LayoutDashboard /> },
+        { id: 'customers', label: 'Customers', icon: <Users /> },
+        { id: 'quotations', label: `Quotations (${s.openQuotes.length})`, icon: <FileText /> },
+        { id: 'invoices', label: `Invoices (${s.unpaid.length})`, icon: <ReceiptText /> },
+        { id: 'follow-ups', label: `Follow-ups (${s.followUps.length})`, icon: <CalendarClock /> },
+        { id: 'more', label: 'More', icon: <Ellipsis /> },
+      ]} />
+    </>
   );
 }

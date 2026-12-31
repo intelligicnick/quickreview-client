@@ -1,4 +1,7 @@
-type RazorpayCtor = new (options: Record<string, unknown>) => { open: () => void };
+type RazorpayCtor = new (options: Record<string, unknown>) => {
+  open: () => void;
+  on?: (event: 'payment.failed', handler: (response: { error?: { description?: string } }) => void) => void;
+};
 
 declare global {
   interface Window {
@@ -28,11 +31,15 @@ export type RazorpayCheckoutPayload = {
 export async function openRazorpayCheckout(
   payload: RazorpayCheckoutPayload,
   onSuccess: () => void,
+  /** Called when the window closes unpaid. `failure` is set if an attempt failed inside it. */
+  onDismiss?: (failure: { reason: string | null } | null) => void,
 ): Promise<void> {
   const loaded = await loadRazorpayScript();
   if (!loaded || !window.Razorpay) {
     throw new Error('Could not load Razorpay Checkout');
   }
+  let failure: { reason: string | null } | null = null;
+  let paid = false;
   const instance = new window.Razorpay({
     key: payload.keyId,
     amount: payload.amount,
@@ -40,7 +47,13 @@ export async function openRazorpayCheckout(
     order_id: payload.orderId,
     name: 'QuickReview',
     description: 'Location subscription',
-    handler: () => onSuccess(),
+    handler: () => {
+      paid = true;
+      onSuccess();
+    },
+    ...(onDismiss ? { modal: { ondismiss: () => { if (!paid) onDismiss(failure); } } } : {}),
   });
+  // Razorpay keeps its window open after a failure so the payer can try again there.
+  if (onDismiss) instance.on?.('payment.failed', (response) => { failure = { reason: response.error?.description || null }; });
   instance.open();
 }

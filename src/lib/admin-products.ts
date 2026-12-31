@@ -1,7 +1,7 @@
 /** Canonical product display names for Super Admin UI */
 export const ADMIN_PRODUCT_LABEL: Record<string, string> = {
   QUICK_REVIEW: 'QuickReview',
-  QUICK_MENU: 'QuickCommerce',
+  QUICK_MENU: 'QuickPick',
   QUICK_CRM: 'CRM',
   QUICK_CONNECT: 'QuickConnect',
   QUICK_DESIGN: 'QuickDesign',

@@ -11,9 +11,9 @@ export function Card({
   className?: string;
 }) {
   return (
-    <article className={cn('overflow-hidden rounded-2xl border border-line bg-white', className)}>
-      <div className="p-6">{children}</div>
-      {footer ? <div className="border-t border-line bg-surface-2 px-6 py-4">{footer}</div> : null}
+    <article className={cn('min-w-0 overflow-hidden rounded-xl border border-line bg-white', className)}>
+      <div className="p-4 md:p-5">{children}</div>
+      {footer ? <div className="border-t border-line px-4 py-3 md:px-5">{footer}</div> : null}
     </article>
   );
 }

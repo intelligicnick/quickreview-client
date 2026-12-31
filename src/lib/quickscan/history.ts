@@ -1,4 +1,4 @@
-import type { QuickScanContact, QuickScanHistoryRow } from './types';
+import type { QuickScanHistoryRow } from './types';
 
 const DB_NAME = 'quickscan-history';
 const STORE = 'scans';
@@ -18,58 +18,28 @@ function openDb(): Promise<IDBDatabase> {
   });
 }
 
-export async function listScanHistory(): Promise<QuickScanHistoryRow[]> {
-  if (typeof indexedDB === 'undefined') return [];
+async function run<T>(mode: IDBTransactionMode, action: (store: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const db = await openDb();
-  return new Promise((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readonly');
-    const store = tx.objectStore(STORE);
-    const req = store.getAll();
-    req.onerror = () => reject(req.error ?? new Error('History read failed'));
-    req.onsuccess = () => {
-      const rows = (req.result as QuickScanHistoryRow[]).sort(
-        (a, b) => b.scannedAt.localeCompare(a.scannedAt),
-      );
-      resolve(rows);
-    };
-  });
+  return new Promise<T>((resolve, reject) => {
+    const tx = db.transaction(STORE, mode);
+    const req = action(tx.objectStore(STORE));
+    tx.oncomplete = () => resolve(req.result);
+    tx.onerror = tx.onabort = () => reject(tx.error ?? new Error('History failed'));
+  }).finally(() => db.close());
 }
 
-export async function saveScanHistory(contact: QuickScanContact): Promise<QuickScanHistoryRow> {
-  const row: QuickScanHistoryRow = {
-    id: crypto.randomUUID(),
-    scannedAt: new Date().toISOString(),
-    contact,
-  };
-  if (typeof indexedDB === 'undefined') return row;
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error('History write failed'));
-    tx.objectStore(STORE).put(row);
-  });
-  return row;
+export async function listScanHistory(): Promise<QuickScanHistoryRow[]> {
+  if (typeof indexedDB === 'undefined') return [];
+  const rows = await run<QuickScanHistoryRow[]>('readonly', (store) => store.getAll());
+  return rows.sort((a, b) => b.scannedAt.localeCompare(a.scannedAt));
+}
+
+export async function saveScanHistory(row: QuickScanHistoryRow): Promise<void> {
+  if (typeof indexedDB === 'undefined') return;
+  await run('readwrite', (store) => store.put(row));
 }
 
 export async function deleteScanHistory(id: string): Promise<void> {
   if (typeof indexedDB === 'undefined') return;
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error('History delete failed'));
-    tx.objectStore(STORE).delete(id);
-  });
-}
-
-export async function clearScanHistory(): Promise<void> {
-  if (typeof indexedDB === 'undefined') return;
-  const db = await openDb();
-  await new Promise<void>((resolve, reject) => {
-    const tx = db.transaction(STORE, 'readwrite');
-    tx.oncomplete = () => resolve();
-    tx.onerror = () => reject(tx.error ?? new Error('History clear failed'));
-    tx.objectStore(STORE).clear();
-  });
+  await run('readwrite', (store) => store.delete(id));
 }

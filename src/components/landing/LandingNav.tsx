@@ -22,7 +22,7 @@ export function LandingNav() {
           <BrandMark />
         </Link>
 
-        <nav className="hidden items-center gap-8 md:flex">
+        <nav className="hidden items-center gap-4 lg:flex xl:gap-8">
           {LINKS.map((link) =>
             'route' in link && link.route ? (
               <Link
@@ -35,7 +35,7 @@ export function LandingNav() {
             ) : (
               <a
                 key={link.href}
-                href={link.href}
+                href={`/${link.href}`}
                 className="text-sm font-semibold text-muted transition hover:text-ink"
               >
                 {link.label}
@@ -61,7 +61,7 @@ export function LandingNav() {
 
         <button
           type="button"
-          className="inline-flex h-10 w-10 items-center justify-center rounded-xl border border-line md:hidden"
+          className="inline-flex h-11 w-11 items-center justify-center rounded-xl border border-line lg:hidden"
           aria-expanded={open}
           aria-label={open ? 'Close menu' : 'Open menu'}
           onClick={() => setOpen((v) => !v)}
@@ -71,8 +71,8 @@ export function LandingNav() {
       </div>
 
       {open ? (
-        <div className="border-t border-line bg-white px-4 py-4 md:hidden">
-          <nav className="flex flex-col gap-3">
+        <div className="border-t border-line bg-white px-4 py-4 lg:hidden">
+          <nav className="flex max-h-[calc(100dvh-6rem)] flex-col gap-1 overflow-y-auto [&>a]:min-h-11 [&>a]:py-3">
             {LINKS.map((link) =>
               'route' in link && link.route ? (
                 <Link
@@ -86,7 +86,7 @@ export function LandingNav() {
               ) : (
                 <a
                   key={link.href}
-                  href={link.href}
+                  href={`/${link.href}`}
                   className="text-sm font-semibold text-ink"
                   onClick={() => setOpen(false)}
                 >
@@ -96,14 +96,14 @@ export function LandingNav() {
             )}
             <Link
               to="/login"
-              className="text-sm font-semibold text-brand"
+              className="text-sm font-semibold text-brand sm:hidden"
               onClick={() => setOpen(false)}
             >
               Log in
             </Link>
             <Link
               to="/register"
-              className="inline-flex min-h-10 items-center justify-center rounded-xl bg-ink text-sm font-semibold text-white"
+              className="inline-flex min-h-10 items-center justify-center rounded-xl bg-ink text-sm font-semibold text-white sm:hidden"
               onClick={() => setOpen(false)}
             >
               Open workspace

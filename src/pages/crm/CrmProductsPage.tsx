@@ -1,70 +1,41 @@
-import { Link } from 'react-router-dom';
+import { Package } from 'lucide-react';
 import { CommerceSyncBanner } from '../../components/crm/CommerceSyncBanner';
-import { EmptyState } from '../../components/crm/EmptyState';
-import { CrmSectionHeading, CrmSubpage } from '../../components/crm/CrmSubpage';
-import { formatInr } from '../../lib/crm/format';
-import { crmPath } from '../../lib/crm/paths';
+import { CrmMoreSubpage } from '../../components/crm/CrmSubpage';
+import { CrmList, CrmSection, usePaged } from '../../components/crm/CrmUi';
+import { EmptyState, ListRow } from '../../components/ui';
 import { useCrm } from '../../lib/crm/context';
+import { formatInr } from '../../lib/crm/format';
+import { catalogLabel } from '../../lib/crm/terminology';
+import type { CatalogItem } from '../../lib/crm/types';
+
+function ItemList({ title, items }: { title: string; items: CatalogItem[] }) {
+  const { visible, more } = usePaged(items);
+  if (!items.length) return null;
+  return (
+    <CrmSection title={title}>
+      <CrmList>
+        {visible.map((i) => (
+          <ListRow key={i.id} title={i.name} subtitle={i.commerceCategory || i.description}
+            trailing={<span className="font-semibold tabular-nums">{formatInr(i.price)}</span>} />
+        ))}
+      </CrmList>
+      {more}
+    </CrmSection>
+  );
+}
 
 export function CrmProductsPage() {
-  const { state } = useCrm();
-  const synced = state.catalog.filter((c) => c.commerceItemId);
-  const local = state.catalog.filter((c) => !c.commerceItemId);
-
+  const { state, commerceSyncing } = useCrm();
   return (
-    <CrmSubpage
-      backTo={crmPath('more')}
-      backLabel="More"
-      title="Catalog for CRM"
-      description="Items come from Quick Commerce. Edit prices and names there, then sync here for quotations and invoices."
-    >
-      <CommerceSyncBanner />
-
-      {synced.length === 0 && local.length === 0 ? (
-        <EmptyState
-          title="No catalog items"
-          description="Set up Quick Commerce and tap Sync now to use your menu/products in quotes."
-          action={
-            <Link to="/app/quickcommerce" className="btn-gradient w-full">
-              Open Quick Commerce
-            </Link>
-          }
-        />
-      ) : (
-        <>
-          {synced.length > 0 ? (
-            <section className="space-y-2">
-              <CrmSectionHeading>From Quick Commerce</CrmSectionHeading>
-              <ul className="space-y-2">
-                {synced.map((item) => (
-                  <li
-                    key={item.id}
-                    className="flex items-center justify-between rounded-2xl border border-line bg-white px-4 py-3"
-                  >
-                    <div>
-                      <p className="font-semibold">{item.name}</p>
-                      <p className="text-xs text-muted">{item.commerceCategory}</p>
-                    </div>
-                    <p className="font-display font-bold">{formatInr(item.price)}</p>
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-          {local.length > 0 ? (
-            <section className="space-y-2">
-              <CrmSectionHeading>Local only (legacy)</CrmSectionHeading>
-              <ul className="space-y-2">
-                {local.map((item) => (
-                  <li key={item.id} className="rounded-2xl border border-dashed border-line bg-white px-4 py-3 text-sm text-muted">
-                    {item.name} — {formatInr(item.price)}
-                  </li>
-                ))}
-              </ul>
-            </section>
-          ) : null}
-        </>
-      )}
-    </CrmSubpage>
+    <CrmMoreSubpage title={catalogLabel(state.profile?.businessType)} description="Edit names and prices in QuickPick, then sync them here.">
+      <div className="flex flex-col gap-4 md:max-w-2xl md:gap-6">
+        <CommerceSyncBanner />
+        {!state.catalog.length && !commerceSyncing && (
+          <EmptyState icon={<Package />} title="No items yet" description="Set up your QuickPick catalogue and sync it to use those items in quotations." />
+        )}
+        <ItemList title="From QuickPick" items={state.catalog.filter((c) => c.commerceItemId)} />
+        <ItemList title="Other items" items={state.catalog.filter((c) => !c.commerceItemId)} />
+      </div>
+    </CrmMoreSubpage>
   );
 }

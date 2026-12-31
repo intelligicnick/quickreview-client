@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../lib/api';
+import { loadLocationBilling } from '../lib/location-billing';
 import { deriveProductPlanStatus, formatMerchantDate, isPlanExpired } from '../lib/product-access';
 
 type ProductAccess = {
@@ -33,7 +33,7 @@ export function useLocationBillingSummary(locationId: string | null) {
     let cancelled = false;
     void (async () => {
       try {
-        const billing = await api<Billing>(`/api/billing/locations/${locationId}`);
+        const billing = await loadLocationBilling<Billing>(locationId);
         if (cancelled) return;
         const products = Object.values(billing.products);
         const expired = products.filter((p) => deriveProductPlanStatus(p) === 'EXPIRED');

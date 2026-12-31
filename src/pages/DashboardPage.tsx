@@ -2,20 +2,37 @@ import { useEffect, useMemo, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
   AlertCircle,
+  IndianRupee,
+  Phone,
+  PhoneCall,
+  TrendingDown,
+  ExternalLink,
   CheckCircle2,
+  ChevronRight,
+  Eye,
+  FilePlus,
   IdCard,
+  MessageCircle,
+  MessageSquare,
   Palette,
+  QrCode,
   ScanLine,
+  Share2,
   Star,
   ShoppingBag,
   Users,
 } from 'lucide-react';
 import { deriveProductPlanStatus } from '../lib/product-access';
-import { StatTile } from '../components/ui/StatTile';
+import { LocationSwitcher } from '../components/LocationSwitcher';
+import { fetchCrmState, loadLocalFallback } from '../lib/crm/server-sync';
+import { telHref, whatsAppHref } from '../lib/crm/whatsapp';
+import { formatInr, formatRelativeDay, pendingAmount } from '../lib/crm/format';
+import type { CrmState } from '../lib/crm/types';
 import { GoogleImportPanel } from '../components/GoogleImportPanel';
-import { PageHeader } from '../components/PageHeader';
+import { ProgressBar } from '../components/ui/ProgressBar';
 import { ProductStatusBadge } from '../components/ProductStatusBadge';
-import { loadWorkspaceSnapshot } from '../lib/location-workspace';
+import { StatTile } from '../components/ui/StatTile';
+import { loadDesignsLeft, loadWorkspaceSnapshot } from '../lib/location-workspace';
 import { useAuth } from '../lib/auth';
 import { useLocationContext } from '../lib/location-context';
 import { CRM_BASE } from '../lib/crm/paths';
@@ -26,14 +43,32 @@ type AttentionItem = {
   detail: string;
   href: string;
   action: string;
+  short?: { title: string; detail: string };
+  icon?: typeof Star;
+  tone?: 'amber' | 'neutral';
+  mobile?: string;
 };
 
+const count = (n: number, one: string, many = `${one}s`) => `${n.toLocaleString('en-IN')} ${n === 1 ? one : many}`;
+const tones = { blue: 'bg-blue-50 text-brand-dark', amber: 'bg-amber-50 text-amber-800', neutral: 'bg-paper text-body' };
+const sectionTitle = 'text-[15px]/[22px] font-semibold md:text-base/[23px]';
+const caption = 'text-[13px]/[19px] text-muted';
+const iconButton = 'grid size-9 place-items-center rounded-lg border border-(--color-control-border) text-body hover:bg-paper';
+
 export function DashboardPage() {
+  const { selected } = useLocationContext();
+  return <LocationDashboard key={selected?.id} />;
+}
+
+function LocationDashboard() {
   const { user } = useAuth();
   const { selected, locations, loading, loadFailed, refresh } = useLocationContext();
   const [attempt, setAttempt] = useState(0);
   const [failed, setFailed] = useState(false);
   const [snapshot, setSnapshot] = useState<Awaited<ReturnType<typeof loadWorkspaceSnapshot>> | null>(null);
+  const [crm, setCrm] = useState<CrmState>();
+  const [crmFailed, setCrmFailed] = useState(false);
+  const [designs, setDesigns] = useState<string | null>(null);
 
   useEffect(() => {
     setSnapshot(null);
@@ -43,7 +78,24 @@ export function DashboardPage() {
     }
     let cancelled = false;
     void loadWorkspaceSnapshot(selected.id).then((data) => {
-      if (!cancelled) setSnapshot(data);
+      if (cancelled) return;
+      setSnapshot(data);
+      setCrmFailed(false);
+      if (data.billing?.quickDesign.unlocked) {
+        void loadDesignsLeft(selected.id).then((text) => { if (!cancelled) setDesigns(text); });
+      }
+      if (data.billing?.quickCrm.unlocked) {
+        // Mirrors CrmProvider: unmigrated local records still belong to this business.
+        const local = loadLocalFallback(selected.businessId);
+        void fetchCrmState(selected.businessId).then((state) => {
+          const empty = !state.profile && !state.customers.length && !state.followUps.length && !state.catalog.length;
+          if (!cancelled) setCrm(empty ? local : state);
+        }).catch(() => {
+          if (cancelled) return;
+          if (local.profile || local.customers.length) setCrm(local);
+          else setCrmFailed(true);
+        });
+      } else setCrm(undefined);
     }).catch(() => {
       if (!cancelled) setFailed(true);
     });
@@ -66,12 +118,13 @@ export function DashboardPage() {
       access: { unlocked: boolean; status: string; endDate: string | null };
     }[] = [
       { key: 'review', name: 'QuickReview', access: billing.quickReview },
-      { key: 'menu', name: 'QuickCommerce', access: billing.quickMenu },
+      { key: 'menu', name: 'QuickPick', access: billing.quickMenu },
       { key: 'crm', name: 'CRM', access: billing.quickCrm },
       { key: 'connect', name: 'QuickConnect', access: billing.quickConnect },
       { key: 'design', name: 'QuickDesign', access: billing.quickDesign },
       { key: 'scan', name: 'QuickScan', access: billing.quickScan },
     ];
+    const inactive: string[] = [];
     for (const p of products) {
       const plan = deriveProductPlanStatus({
         unlocked: p.access.unlocked,
@@ -80,7 +133,7 @@ export function DashboardPage() {
       });
       if (plan === 'EXPIRED') {
         items.push({
-          id: `exp-${p.key}`,
+          id: `exp-${p.key}`, tone: 'amber',
           title: `${p.name} plan expired`,
           detail: 'Renew to keep QR codes and public pages live.',
           href: '/app/subscription',
@@ -88,33 +141,69 @@ export function DashboardPage() {
         });
       } else if (p.access.status === 'PENDING_PAYMENT') {
         items.push({
-          id: `pay-${p.key}`,
-          title: `${p.name} — payment awaiting confirmation`,
+          id: `pay-${p.key}`, tone: 'amber',
+          title: `${p.name} payment awaiting confirmation`,
           detail: 'Complete Razorpay or wait for UPI/cash approval.',
           href: '/app/subscription',
           action: 'View billing',
         });
       } else if (!p.access.unlocked && plan === 'NONE') {
-        items.push({
-          id: `plan-${p.key}`,
-          title: `${p.name} needs an active plan`,
-          detail: 'Unlock public links and QR codes for this product.',
-          href: '/app/subscription',
-          action: 'Choose plan',
-        });
+        inactive.push(p.name);
       }
     }
     if (review && !review.googleReviewUrl) {
       items.push({
-        id: 'google',
-        title: 'QuickReview — Google review URL missing',
-        detail: '4–5★ guests cannot open Google until you add the write-review link.',
+        id: 'google', tone: 'amber',
+        title: 'Google review link missing',
+        detail: 'Add your review link so guests can open Google.',
         href: `/app/businesses/${selected.businessId}`,
-        action: 'Add URL',
+        action: 'Add link',
       });
     }
+    if (crm) {
+      const nameOf = (id: string) => crm.customers.find((c) => c.id === id);
+      const next = crm.followUps.filter((f) => !f.completedAt && nameOf(f.customerId)).sort((a, b) => a.dueAt.localeCompare(b.dueAt))[0];
+      const customer = next && nameOf(next.customerId);
+      if (next && customer) {
+        const day = formatRelativeDay(next.dueAt).replace(/^(Today|Tomorrow|Yesterday)$/, (d) => d.toLowerCase());
+        items.push({
+          id: 'follow-up', title: `Follow up with ${customer.name}`, icon: PhoneCall,
+          detail: [next.reason, `due ${day}`].filter(Boolean).join(' · '), mobile: customer.mobile,
+          href: `${CRM_BASE}/customers/${customer.id}`, action: 'Open',
+        });
+      }
+      const due = crm.sales.filter((s) => pendingAmount(s) > 0);
+      if (due.length) {
+        const title = `${formatInr(due.reduce((sum, s) => sum + pendingAmount(s), 0))} still to collect`;
+        const detail = `${count(due.length, 'sale')} not fully paid`;
+        const names = [...new Set(due.map((s) => nameOf(s.customerId)?.name).filter(Boolean))];
+        const who = names.slice(0, 2).join(', ') + (names.length > 2 ? ` +${names.length - 2}` : '');
+        items.push({
+          id: 'due', title, detail: who ? `${detail} · ${who}` : detail, short: { title, detail },
+          icon: IndianRupee, tone: 'amber', href: `${CRM_BASE}/sales?filter=pending`, action: 'View sales',
+        });
+      }
+    }
+    if (review?.reviewUnlocked) {
+      const { pageViews, googleOpens, privateFeedback } = review.stats;
+      const left = pageViews - googleOpens - privateFeedback;
+      if (left > 0) {
+        const share = `${left.toLocaleString('en-IN')} of ${count(pageViews, 'guest')}`;
+        items.push({
+          id: 'funnel', title: `${share} left without finishing`,
+          detail: 'They opened your review page but didn’t post or message',
+          short: { title: `${share} didn’t finish`, detail: 'See where they leave' },
+          icon: TrendingDown, tone: 'neutral', href: '/app/quickreview?tab=stats', action: 'See funnel',
+        });
+      }
+    }
+    if (inactive.length) items.push({
+      id: 'inactive', title: inactive.length === 1 ? `${inactive[0]} needs a plan` : `${inactive.length} apps don’t have a plan`,
+      detail: inactive.length === 1 ? 'Choose a plan to start using it.' : inactive.join(', '),
+      href: '/app/subscription', action: 'View plans',
+    });
     return items.slice(0, 3);
-  }, [selected, billing, review]);
+  }, [selected, billing, review, crm]);
 
   const setupSteps = useMemo(() => {
     if (!selected || !snapshot) return [];
@@ -125,101 +214,72 @@ export function DashboardPage() {
       Boolean(review?.reviewUnlocked) || Boolean(menu?.menuUnlocked) || Boolean(connect?.connectUnlocked);
     return [
       { done: hasGoogle, label: 'Connect Google review URL', href: `/app/businesses/${selected.businessId}` },
-      { done: hasMenu, label: 'Activate QuickCommerce', href: '/app/quickcommerce' },
+      { done: hasMenu, label: 'Activate QuickPick', href: '/app/quickcommerce' },
       { done: hasCard, label: 'Activate QuickConnect', href: '/app/quickconnect' },
       { done: hasQr, label: 'Activate a product for QR codes', href: '/app/qr' },
     ];
   }, [selected, snapshot, review, menu, connect]);
 
-  const setupComplete = setupSteps.length > 0 && setupSteps.every((s) => s.done);
+  const completedSteps = setupSteps.filter((step) => step.done).length;
+  const showSetup = review && menu && connect && completedSteps < setupSteps.length;
 
   const productRows = useMemo(() => {
     if (!billing) return [];
+    const row = (title: string, icon: typeof Star, href: string, access: { unlocked: boolean; status: string }, detail: string) =>
+      ({ title, icon, href, unlocked: access.unlocked, status: access.status, detail });
+    const messages = review?.stats.privateFeedback ?? 0;
+    const openQuotes = crm?.quotations.filter((q) => q.documentType === 'quotation' && ['draft', 'sent'].includes(q.status)).length ?? 0;
     return [
-      {
-        title: 'QuickReview',
-        icon: Star,
-        href: '/app/quickreview',
-        unlocked: billing.quickReview.unlocked,
-        status: billing.quickReview.status,
-        detail: review ? `${review.stats.privateFeedback} private messages` : 'Reviews & inbox',
-      },
-      {
-        title: 'QuickCommerce',
-        icon: ShoppingBag,
-        href: '/app/quickcommerce',
-        unlocked: billing.quickMenu.unlocked,
-        status: billing.quickMenu.status,
-        detail: 'Menu, catalogue & Quick Revisit',
-      },
-      {
-        title: 'CRM',
-        icon: Users,
-        href: CRM_BASE,
-        unlocked: billing.quickCrm.unlocked,
-        status: billing.quickCrm.status,
-        detail: 'Quotes, invoices & follow-ups',
-      },
-      {
-        title: 'QuickConnect',
-        icon: IdCard,
-        href: '/app/quickconnect',
-        unlocked: billing.quickConnect.unlocked,
-        status: billing.quickConnect.status,
-        detail: connect ? `${connect.leadCount} leads captured` : 'Digital business card',
-      },
-      {
-        title: 'QuickDesign',
-        icon: Palette,
-        href: '/app/quickdesign',
-        unlocked: billing.quickDesign.unlocked,
-        status: billing.quickDesign.status,
-        detail: 'Posters for WhatsApp & Instagram',
-      },
-      {
-        title: 'QuickScan',
-        icon: ScanLine,
-        href: '/app/quickscan',
-        unlocked: billing.quickScan.unlocked,
-        status: billing.quickScan.status,
-        detail: 'Scan cards → save to CRM',
-      },
+      row('QuickReview', Star, '/app/quickreview', billing.quickReview,
+        !review ? 'Reviews & inbox' : messages ? count(messages, 'private message') : 'No private messages'),
+      row('QuickConnect', IdCard, '/app/quickconnect', billing.quickConnect,
+        !connect ? 'Digital business card' : connect.leadCount ? count(connect.leadCount, 'lead') : 'No leads yet'),
+      row('QuickDesign', Palette, '/app/quickdesign', billing.quickDesign, designs ?? 'Posters for WhatsApp & Instagram'),
+      row('QuickPick', ShoppingBag, '/app/quickcommerce', billing.quickMenu,
+        !menu ? 'Catalogue & Quick Revisit' : menu.itemCount ? count(menu.itemCount, 'menu item') : 'No menu items yet'),
+      row('CRM', Users, CRM_BASE, billing.quickCrm,
+        !crm ? 'Quotes, invoices & follow-ups' : crm.customers.length ? `${count(crm.customers.length, 'customer')}, ${count(openQuotes, 'open quote')}` : 'No customers yet'),
+      row('QuickScan', ScanLine, '/app/quickscan', billing.quickScan, 'Scan cards, save to CRM'),
     ];
-  }, [billing, review, connect]);
+  }, [billing, review, connect, menu, crm, designs]);
+
+  const crmPending = Boolean(billing?.quickCrm.unlocked && !crm && !crmFailed);
+  const today = new Date();
 
   return (
-    <div>
-      <PageHeader
-        breadcrumb="Home"
-        title="Dashboard"
-        description={
-          selected
-            ? `${selected.name} — setup, alerts and product status.`
-            : `Welcome${user?.name ? `, ${user.name}` : ''}. Add a shop to unlock reviews, menus, and QR codes.`
-        }
-      />
+    <div className="space-y-4 md:space-y-6">
+      {selected && <div className="md:hidden"><LocationSwitcher /></div>}
+      <header className={selected ? 'items-center justify-between gap-4 max-md:sr-only md:flex' : ''}>
+        <div className="min-w-0">
+          <h1 className="text-2xl/8 font-semibold tracking-[-0.02em]">
+            Welcome{selected ? ' back' : ''}{user?.name?.trim() ? `, ${user.name.trim().split(/\s+/)[0]}` : ''}
+          </h1>
+          <p className="text-sm text-muted">
+            {today.toLocaleDateString('en-IN', { weekday: 'long' })}, {today.toLocaleDateString('en-IN', { day: 'numeric', month: 'long' })}
+          </p>
+          {!loading && !loadFailed && !locations.length ? (
+            <p className="mt-2 text-sm text-body">Add your shop to start collecting reviews and sharing QR codes.</p>
+          ) : null}
+        </div>
+        {selected && <Link to="/app/qr" className="hidden min-h-9 shrink-0 items-center gap-2 rounded-lg border border-(--color-control-border) bg-white px-3.5 font-semibold text-body hover:bg-paper md:inline-flex">
+          <QrCode size={16} aria-hidden /> View QR codes
+        </Link>}
+      </header>
 
       {user?.emailVerified && !loading && !loadFailed && locations.length === 0 ? (
-        <div className="mt-6">
-          <GoogleImportPanel onImported={() => void refresh()} />
-        </div>
+        <GoogleImportPanel onImported={() => void refresh()} />
       ) : null}
 
-      {selected && (failed || (snapshot && (!billing || !review || !menu || !connect))) && (
-        <div role="alert" className="mt-4 flex flex-wrap items-center gap-3 text-sm">
+      {selected && (failed || crmFailed || (snapshot && (!billing || !review || !menu || !connect))) && (
+        <div role="alert" className="flex flex-wrap items-center gap-x-3 rounded-xl bg-amber-50 px-4 text-sm text-amber-800">
           Some location details couldn’t load.
-          <button className="min-h-11 font-semibold text-brand underline" onClick={() => setAttempt((n) => n + 1)}>Retry</button>
+          <button className="min-h-11 font-semibold underline" onClick={() => setAttempt((n) => n + 1)}>Retry</button>
         </div>
       )}
-      {selected && !failed && !snapshot ? (
-        <p className="mt-6 text-sm text-muted" role="status">
-          Loading location insights…
-        </p>
-      ) : null}
 
       {!user?.emailVerified ? (
-        <div className="mt-6 flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" />
+        <div className="flex gap-3 rounded-xl bg-amber-50 px-4 py-3 text-sm text-amber-800">
+          <AlertCircle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden />
           <p>
             Verify your email before creating a business.{' '}
             <Link className="font-semibold underline" to="/verify-email">
@@ -229,91 +289,117 @@ export function DashboardPage() {
         </div>
       ) : null}
 
-      {selected && attention.length > 0 ? (
-        <section className="mt-6">
-          <h2 className="text-lg font-semibold text-ink">Needs attention</h2>
-          <ul className="mt-3 space-y-2">
-            {attention.map((item) => (
-              <li
-                key={item.id}
-                className="flex flex-col gap-3 rounded-2xl border border-amber-200/80 bg-amber-50/80 px-4 py-3 sm:flex-row sm:items-center sm:justify-between"
-              >
-                <div className="min-w-0">
-                  <p className="text-sm font-semibold text-amber-950">{item.title}</p>
-                  <p className="mt-0.5 text-sm text-amber-900/90">{item.detail}</p>
-                </div>
-                <Link
-                  to={item.href}
-                  className="inline-flex min-h-10 shrink-0 items-center justify-center rounded-xl bg-amber-900 px-4 text-sm font-semibold text-white hover:bg-amber-950"
-                >
-                  {item.action}
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {selected && review && menu && connect && !setupComplete ? (
-        <section className="mt-6 rounded-2xl border border-line bg-white p-4 sm:p-5">
-          <h2 className="text-lg font-semibold text-ink">Setup checklist</h2>
-          <ul className="mt-3 space-y-2">
-            {setupSteps.map((step) => (
-              <li key={step.label}>
-                <Link
-                  to={step.href}
-                  className="flex min-h-11 items-center gap-3 rounded-xl px-2 py-2 hover:bg-paper"
-                >
-                  {step.done ? (
-                    <CheckCircle2 className="h-5 w-5 shrink-0 text-brand" aria-hidden />
-                  ) : (
-                    <span className="flex h-5 w-5 shrink-0 items-center justify-center rounded-full border-2 border-line" />
-                  )}
-                  <span className={`text-sm font-medium ${step.done ? 'text-muted line-through' : 'text-ink'}`}>
-                    {step.label}
-                  </span>
-                </Link>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {selected && review ? (
-        <section className="mt-8">
-          <h2 className="text-lg font-semibold text-ink">Review activity · All time</h2>
-          <div className="mt-3 grid gap-3 min-[360px]:grid-cols-2 xl:grid-cols-4">
-            {[
-              { label: 'Page views', value: review.stats.pageViews, hint: 'Guest opens on your review link' },
-              { label: 'Star taps', value: review.stats.stars, hint: 'Guests who picked a rating' },
-              { label: 'Private feedback', value: review.stats.privateFeedback, hint: 'Messages sent privately' },
-              { label: 'Sent to Google', value: review.stats.googleOpens, hint: 'Guests who opened Google' },
-            ].map((card) => (
-              <StatTile key={card.label} label={card.label} value={card.value.toLocaleString('en-IN')} helper={card.hint} />
-            ))}
-          </div>
-        </section>
-      ) : null}
-
       {selected && (
-        <section className="mt-8">
-          <h2 className="text-lg font-semibold text-ink">Quick actions</h2>
-          <div className="mt-3 grid grid-cols-2 gap-2 sm:flex sm:flex-wrap">
-            <QuickAction to={`${CRM_BASE}/quotations/new`} label="New quotation" />
-            <QuickAction to="/app/quickscan" label="Scan card" />
-            <QuickAction to="/app/quickdesign" label="Make poster" />
-            <QuickAction to="/app/quickreview" label="Share review link" />
-          </div>
+        <section aria-label="Quick actions" className="grid grid-cols-4 gap-2 md:grid-cols-2 md:gap-3 xl:grid-cols-4">
+          <QuickAction to="/app/quickreview" icon={Share2} label="Share review link" short="Share review" primary />
+          <QuickAction to={`${CRM_BASE}/quotations/new`} icon={FilePlus} label="New quotation" short="New quote" />
+          <QuickAction to="/app/quickscan" icon={ScanLine} label="Scan card" />
+          <QuickAction to="/app/quickdesign" icon={Palette} label="Make poster" />
         </section>
       )}
 
-      {selected && productRows.length > 0 ? (
-        <section className="mt-8">
-          <h2 className="text-lg font-semibold text-ink">Products for this location</h2>
-          <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-            {productRows.map((row) => (
-              <ProductStatusCard key={row.title} {...row} />
+      {loading || (selected && !failed && !snapshot) ? (
+        <div role="status" className="flex flex-wrap gap-4 motion-safe:animate-pulse md:gap-6">
+          <span className="sr-only">Loading location insights…</span>
+          <div className="h-52 flex-[2_1_560px] rounded-xl border border-line bg-white" />
+          <div className="h-52 flex-[1_1_320px] rounded-xl border border-line bg-white" />
+        </div>
+      ) : null}
+
+      {selected && snapshot && (
+        <div className="flex flex-wrap items-start gap-4 md:gap-6">
+          <section className="min-w-0 flex-[2_1_560px] md:overflow-hidden md:rounded-xl md:border md:border-line md:bg-white">
+            <h2 className={`flex items-center justify-between pb-4 md:border-b md:border-line md:px-5 md:pt-4 ${sectionTitle}`}>
+              Needs your attention
+              {attention.length > 0 && <span className="rounded-lg bg-blue-50 px-2 text-xs/[22px] text-brand-dark">{attention.length}</span>}
+            </h2>
+            <ul className="divide-y divide-line overflow-hidden rounded-xl border border-line bg-white md:rounded-none md:border-0">
+              {attention.map(({ icon: Icon = AlertCircle, ...item }) => (
+                <li key={item.id} className="relative flex items-center gap-3 px-4 py-3 has-[a:focus-visible]:outline-2 has-[a:focus-visible]:-outline-offset-2 has-[a:focus-visible]:outline-brand md:px-5 md:py-3.5">
+                  <span className={`grid size-9 shrink-0 place-items-center rounded-lg ${tones[item.tone ?? 'blue']}`}><Icon size={18} aria-hidden /></span>
+                  <div className="min-w-0 flex-1">
+                    <Link to={item.href} className="font-semibold [overflow-wrap:anywhere] outline-none after:absolute after:inset-0">
+                      {item.short ? <Responsive short={item.short.title} long={item.title} /> : item.title}
+                    </Link>
+                    <p className={caption}>{item.short ? <Responsive short={item.short.detail} long={item.detail} /> : item.detail}</p>
+                  </div>
+                  <div className="hidden items-center gap-2 md:flex">
+                    {item.mobile && <>
+                      <a className={`relative ${iconButton}`} href={telHref(item.mobile)} aria-label="Call customer"><Phone size={16} aria-hidden /></a>
+                      <a className={`relative ${iconButton}`} href={whatsAppHref(item.mobile)} aria-label="WhatsApp customer" target="_blank" rel="noreferrer"><MessageCircle size={16} aria-hidden /></a>
+                    </>}
+                    <span aria-hidden className="inline-flex h-9 items-center rounded-lg border border-(--color-control-border) px-3.5 font-semibold whitespace-nowrap text-body">{item.action}</span>
+                  </div>
+                  <ChevronRight size={18} className="text-muted md:hidden" aria-hidden />
+                </li>
+              ))}
+              {!attention.length && <li className="flex items-center gap-3 px-4 py-4 text-body md:px-5">
+                {crmPending ? 'Checking your follow-ups…' : crmFailed || !billing || !review ? 'Activity is incomplete. Retry above.' : <>
+                  <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-green-50 text-green-700"><CheckCircle2 size={18} aria-hidden /></span>
+                  You’re all caught up.
+                </>}
+              </li>}
+            </ul>
+          </section>
+          {review && <section className="min-w-0 flex-[1_1_320px] md:overflow-hidden md:rounded-xl md:border md:border-line md:bg-white">
+            <div className="flex items-center justify-between pb-4 md:border-b md:border-line md:px-5 md:pt-4">
+              <div>
+                <h2 className={sectionTitle}>Review activity</h2>
+                <p className={`hidden md:block ${caption}`}>All time</p>
+              </div>
+              <Link to="/app/quickreview?tab=stats" className="-my-3 inline-flex min-h-11 items-center text-sm font-semibold text-brand hover:underline">
+                <Responsive short="Analytics" long="View analytics" />
+              </Link>
+            </div>
+            <div className="grid grid-cols-2 gap-2 md:px-4 md:pb-4">
+              {([
+                ['Page views', review.stats.pageViews, Eye, 'blue'],
+                ['Star taps', review.stats.stars, Star, 'amber'],
+                ['Google opens', review.stats.googleOpens, ExternalLink, 'green'],
+                ['Private feedback', review.stats.privateFeedback, MessageSquare, 'purple'],
+              ] as const).map(([label, value, Icon, tone]) => (
+                <StatTile key={label} label={label} value={value.toLocaleString('en-IN')} icon={<Icon />} tone={tone} />
+              ))}
+            </div>
+          </section>}
+        </div>
+      )}
+
+      {showSetup && (
+        <details className="group rounded-xl border border-line bg-white px-4 md:px-5">
+          <summary className="flex min-h-13 cursor-pointer list-none items-center gap-3 font-semibold [&::-webkit-details-marker]:hidden">
+            Setup checklist
+            <span className="ml-auto text-sm font-medium text-muted">{completedSteps} of {setupSteps.length} complete</span>
+            <ChevronRight size={16} className="text-muted transition-transform group-open:rotate-90" aria-hidden />
+          </summary>
+          <ProgressBar value={completedSteps} max={setupSteps.length} barClassName="bg-brand" />
+          <ul className="my-2">
+            {setupSteps.map((step) => (
+              <li key={step.label}>
+                <Link to={step.href} className="flex min-h-11 items-center gap-3 rounded-lg px-1.5 py-2 text-sm hover:bg-paper">
+                  {step.done ? (
+                    <CheckCircle2 className="size-5 shrink-0 text-green-700" aria-hidden />
+                  ) : (
+                    <span className="size-5 shrink-0 rounded-full border-2 border-(--color-toggle-off)" />
+                  )}
+                  <span className={step.done ? 'text-muted line-through' : 'font-medium'}>
+                    {step.done && <span className="sr-only">Completed: </span>}{step.label}
+                  </span>
+                  <ChevronRight size={16} className="ml-auto shrink-0 text-muted" aria-hidden />
+                </Link>
+              </li>
             ))}
+          </ul>
+        </details>
+      )}
+
+      {/* On phones every app is already one tap away in the bottom navigation. */}
+      {selected && productRows.length > 0 ? (
+        <section className="hidden md:block">
+          <h2 className={sectionTitle}>Your apps</h2>
+          <p className={caption}>{productRows.every((r) => r.unlocked) ? 'All active for this location' : 'Access for this location'}</p>
+          <div className="mt-3 grid grid-cols-2 gap-px overflow-hidden rounded-xl border border-line bg-line xl:grid-cols-3">
+            {productRows.map((row) => <ProductStatusCard key={row.title} {...row} />)}
           </div>
         </section>
       ) : null}
@@ -321,13 +407,18 @@ export function DashboardPage() {
   );
 }
 
-function QuickAction({ to, label }: { to: string; label: string }) {
+function Responsive({ short, long }: { short: string; long: string }) {
+  return <><span className="md:hidden">{short}</span><span className="hidden md:inline">{long}</span></>;
+}
+
+function QuickAction({ to, label, short, primary, icon: Icon }: { to: string; label: string; short?: string; primary?: boolean; icon: typeof Star }) {
   return (
     <Link
       to={to}
-      className="inline-flex min-h-11 items-center justify-center rounded-xl border border-line bg-white px-2 text-center text-sm font-semibold hover:border-brand/40 sm:px-3.5"
+      className={`flex min-h-19 flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-0.5 py-1.5 text-center text-xs/4 font-semibold md:min-h-12 md:flex-row md:justify-start md:gap-2.5 md:px-4 md:text-sm ${primary ? 'md:border-brand md:bg-brand md:text-white md:hover:bg-brand-dark' : 'hover:border-(--color-control-border) hover:text-brand-dark'}`}
     >
-      {label}
+      <Icon size={22} className={`text-brand md:size-[18px] ${primary ? 'md:text-white' : ''}`} aria-hidden />
+      {short ? <Responsive short={short} long={label} /> : label}
     </Link>
   );
 }
@@ -353,17 +444,15 @@ function ProductStatusCard({
   return (
     <Link
       to={unlocked ? href : '/app/subscription'}
-      className="group rounded-2xl border border-line bg-white p-4 transition-colors hover:border-brand/40"
+      className="flex min-w-0 items-center gap-3 bg-white px-4 py-3.5 hover:bg-paper focus-visible:-outline-offset-2"
     >
-      <div className="flex items-start justify-between gap-2">
-        <span className="inline-flex h-9 w-9 items-center justify-center rounded-xl bg-brand/10 text-brand">
-          <Icon className="h-4 w-4" />
-        </span>
-        <ProductStatusBadge unlocked={unlocked} status={status} />
+      <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-blue-50 text-brand-dark"><Icon size={18} aria-hidden /></span>
+      <div className="min-w-0 flex-1">
+        <p className="font-semibold">{title}</p>
+        <p className="text-[13px]/5 text-muted">{unlocked ? detail : next}</p>
       </div>
-      <p className="mt-3 font-bold">{title}</p>
-      <p className="mt-1 text-sm text-muted">{detail}</p>
-      <p className="mt-3 text-sm font-semibold text-brand group-hover:underline">{next}</p>
+      {!unlocked && <ProductStatusBadge unlocked={unlocked} status={status} />}
+      <ChevronRight size={16} className="text-muted" aria-hidden />
     </Link>
   );
 }

@@ -1,71 +1,48 @@
 import { useState } from 'react';
-import { CrmFormField, CrmSubmitButton } from '../CrmSubpage';
-import { Button } from '../../ui/Button';
 import { useCrm } from '../../../lib/crm/context';
 import type { Customer } from '../../../lib/crm/types';
+import { Field } from '../../ui';
+import { CrmForm, useCrmSubmit } from '../CrmForm';
+import { TextAreaField } from '../CrmUi';
 
-type Props = {
-  onCreated: (customer: Customer) => void;
-  onCancel?: () => void;
-};
+const blank = { name: '', mobile: '', company: '', email: '', customerType: '', notes: '' };
 
-export function AddCustomerForm({ onCreated, onCancel }: Props) {
+export function AddCustomerForm({ onCreated }: { onCreated: (customer: Customer) => void }) {
   const { addCustomer } = useCrm();
-  const [name, setName] = useState('');
-  const [mobile, setMobile] = useState('');
-  const [company, setCompany] = useState('');
-  const [email, setEmail] = useState('');
-  const [customerType, setCustomerType] = useState('');
-  const [notes, setNotes] = useState('');
+  const form = useCrmSubmit();
+  const [v, setV] = useState(blank);
+  const [errors, setErrors] = useState<{ name?: string; mobile?: string }>({});
+  const bind = (key: keyof typeof blank) => ({ value: v[key], onChange: (e: { target: { value: string } }) => setV({ ...v, [key]: e.target.value }) });
 
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    if (!name.trim() || !mobile.trim()) return;
-    const customer = addCustomer({
-      name: name.trim(),
-      mobile: mobile.trim(),
-      company: company.trim() || undefined,
-      email: email.trim() || undefined,
-      customerType: customerType.trim() || undefined,
-      notes: notes.trim() || undefined,
+  function submit() {
+    const name = v.name.trim();
+    const mobile = v.mobile.trim();
+    const next = {
+      name: name ? undefined : 'Enter the customer’s name.',
+      mobile: mobile.replace(/\D/g, '').length >= 7 ? undefined : 'Enter a valid mobile number.',
+    };
+    setErrors(next);
+    if (next.name || next.mobile) return;
+    void form.submit(() => {
+      const customer = addCustomer({
+        name, mobile,
+        company: v.company.trim() || undefined,
+        email: v.email.trim() || undefined,
+        customerType: v.customerType.trim() || undefined,
+        notes: v.notes.trim() || undefined,
+      });
+      return () => onCreated(customer);
     });
-    onCreated(customer);
   }
 
   return (
-    <form onSubmit={submit} className="space-y-4">
-      <CrmFormField label="Name" required>
-        <input className="field" required autoFocus value={name} onChange={(e) => setName(e.target.value)} />
-      </CrmFormField>
-      <CrmFormField label="Mobile" required>
-        <input
-          className="field"
-          required
-          inputMode="tel"
-          value={mobile}
-          onChange={(e) => setMobile(e.target.value)}
-        />
-      </CrmFormField>
-      <CrmFormField label="Company">
-        <input className="field" value={company} onChange={(e) => setCompany(e.target.value)} />
-      </CrmFormField>
-      <CrmFormField label="Email">
-        <input className="field" type="email" value={email} onChange={(e) => setEmail(e.target.value)} />
-      </CrmFormField>
-      <CrmFormField label="Customer type" hint="e.g. Retail or Wholesale">
-        <input className="field" value={customerType} onChange={(e) => setCustomerType(e.target.value)} />
-      </CrmFormField>
-      <CrmFormField label="Notes">
-        <textarea className="field min-h-24" value={notes} onChange={(e) => setNotes(e.target.value)} />
-      </CrmFormField>
-      <div className={onCancel ? 'flex flex-col gap-2 sm:flex-row' : undefined}>
-        {onCancel ? (
-          <Button type="button" variant="secondary" className="w-full sm:flex-1" onClick={onCancel}>
-            Cancel
-          </Button>
-        ) : null}
-        <CrmSubmitButton className={onCancel ? 'w-full sm:flex-1' : undefined}>Save customer</CrmSubmitButton>
-      </div>
-    </form>
+    <CrmForm form={form} dirty={Object.values(v).some(Boolean)} submitLabel="Save customer" onSubmit={submit}>
+      <Field label="Name" required data-autofocus autoComplete="off" error={errors.name} {...bind('name')} />
+      <Field label="Mobile" required type="tel" inputMode="tel" autoComplete="off" error={errors.mobile} {...bind('mobile')} />
+      <Field label="Company (optional)" autoComplete="off" {...bind('company')} />
+      <Field label="Email (optional)" type="email" autoComplete="off" {...bind('email')} />
+      <Field label="Customer type (optional)" placeholder="For example, retail or wholesale" {...bind('customerType')} />
+      <TextAreaField label="Notes (optional)" {...bind('notes')} />
+    </CrmForm>
   );
 }

@@ -1,36 +1,36 @@
-import { useEffect, useState, type Dispatch, type SetStateAction } from 'react';
-import { Minus, Plus, ShoppingBag, X } from 'lucide-react';
-import {
-  cartTotalInr,
-  loadMenuCart,
-  saveMenuCart,
-  type MenuCartLine,
-} from '../../lib/menu-guest-cart';
+import { useEffect, useRef, useState } from 'react';
+import { CircleCheck, Minus, Plus } from 'lucide-react';
+import { ApiError } from '../../lib/api';
+import { cn } from '../../lib/cn';
+import { cartTotalInr, loadMenuCart, saveMenuCart, type MenuCartLine } from '../../lib/menu-guest-cart';
 import { formatInr } from '../../lib/menu-pricing';
 import { submitPublicMenuOrder } from '../../lib/menu-orders';
+import { readGuestSessionKey, writeGuestSessionKey } from '../../lib/restaurant/guest-table-session';
+import { MenuSheet, type MenuPlacement } from './MenuSheet';
 
 type Props = {
   slug: string;
-  locationName: string;
-  phone?: string | null;
+  tableToken?: string | null;
   guestMobile?: string | null;
   revision: number;
   onCartChange?: () => void;
   /** `viewport` = guest page; `panel` = phone preview (positions inside parent). */
-  placement?: 'viewport' | 'panel';
+  placement?: MenuPlacement;
+  /** Extra bottom offset when another fixed bar sits below. */
+  raised?: boolean;
 };
 
-export function MenuGuestCartBar({
-  slug,
-  guestMobile,
-  revision,
-  onCartChange,
-  placement = 'viewport',
-}: Props) {
+const input = 'mt-1.5 block w-full rounded-lg border border-(--color-control-border) bg-white px-3 py-2 text-base text-ink placeholder:text-muted md:text-sm';
+const label = 'block text-[13px]/[18px] font-medium text-body';
+const primary = 'flex min-h-12 w-full cursor-pointer items-center justify-center rounded-lg bg-brand px-4 font-semibold text-white hover:bg-brand-dark disabled:opacity-60';
+const step = 'grid size-11 cursor-pointer place-items-center rounded-lg border border-(--color-control-border) text-body hover:bg-paper disabled:opacity-50';
+
+export function MenuGuestCartBar({ slug, tableToken, guestMobile, revision, onCartChange, placement = 'viewport', raised }: Props) {
   const [lines, setLines] = useState<MenuCartLine[]>(() => loadMenuCart(slug));
   const [open, setOpen] = useState(false);
   const [note, setNote] = useState('');
   const [mobile, setMobile] = useState('');
+  const attempt = useRef<{ payload: string; key: string; guestSessionKey?: string } | null>(null);
   const [placing, setPlacing] = useState(false);
   const [placeError, setPlaceError] = useState<string | null>(null);
   const [placeSuccess, setPlaceSuccess] = useState(false);
@@ -63,22 +63,39 @@ export function MenuGuestCartBar({
     setPlaceError(null);
     setPlaceSuccess(false);
     try {
-      await submitPublicMenuOrder(slug, {
+      const token = tableToken?.trim();
+      const payload = JSON.stringify([slug, token, lines, note, mobile, guestMobile]);
+      if (attempt.current?.payload !== payload) {
+        attempt.current = {
+          payload,
+          key: crypto.randomUUID(),
+          guestSessionKey: token ? readGuestSessionKey(slug, token) || crypto.randomUUID() : undefined,
+        };
+      }
+      const result = await submitPublicMenuOrder(slug, {
         lines,
         note,
         guestMobile: mobile.trim() || guestMobile?.trim() || undefined,
+        tableToken: token || undefined,
+        guestSessionKey: attempt.current.guestSessionKey,
+        idempotencyKey: attempt.current.key,
       });
+      if (token && result.guestSessionKey) {
+        writeGuestSessionKey(slug, token, result.guestSessionKey);
+      }
+      attempt.current = null;
       persist([]);
       setNote('');
       setPlaceSuccess(true);
-    } catch {
-      setPlaceError('Could not place your order. Please try again.');
+    } catch (error) {
+      setPlaceError(error instanceof ApiError ? error.message : 'Couldn’t confirm your order. Retry with the same cart.');
     } finally {
       setPlacing(false);
     }
   }
 
   function closeCart() {
+    if (placing) return;
     setOpen(false);
     setPlaceSuccess(false);
     setPlaceError(null);
@@ -86,176 +103,74 @@ export function MenuGuestCartBar({
 
   const count = lines.reduce((n, line) => n + line.qty, 0);
   const total = cartTotalInr(lines);
-
   if (count === 0 && !open) return null;
-
-  const floatBarClass =
-    placement === 'panel'
-      ? 'absolute bottom-3 left-3 right-3 z-20'
-      : 'fixed bottom-4 left-1/2 z-40 w-[min(100%-2rem,24rem)] -translate-x-1/2';
-
-  const overlayClass = placement === 'panel' ? 'absolute inset-0 z-30' : 'fixed inset-0 z-50';
+  const panel = placement === 'panel';
 
   return (
     <>
-      <div className={floatBarClass}>
-        <button
-          type="button"
-          onClick={() => {
-            setPlaceSuccess(false);
-            setPlaceError(null);
-            setOpen(true);
-          }}
-          className="flex min-h-11 w-full items-center justify-center gap-2 rounded-full bg-ink px-5 text-sm font-semibold text-white shadow-[0_8px_28px_rgba(15,23,42,0.35)] ring-1 ring-black/10"
-        >
-          <ShoppingBag className="h-4 w-4 shrink-0" aria-hidden />
-          <span className="truncate">
-            View cart ({count}) · {formatInr(total)}
-          </span>
-        </button>
-      </div>
-
-      {open ? (
-        <div
-          className={`${overlayClass} flex items-end justify-center bg-ink/40 p-4 sm:items-center`}
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="menu-cart-title"
-        >
-          <button type="button" className="absolute inset-0" aria-label="Close cart" onClick={closeCart} />
-          <div
-            className={`relative flex max-h-[85dvh] w-full flex-col rounded-2xl border border-line bg-white shadow-xl ${
-              placement === 'panel' ? 'max-w-none' : 'max-w-lg'
-            }`}
-          >
-            <div className="flex items-center justify-between border-b border-line px-4 py-3">
-              <h2 id="menu-cart-title" className="text-lg font-bold text-ink">
-                {placeSuccess ? 'Order placed' : 'Your cart'}
-              </h2>
-              <button
-                type="button"
-                onClick={closeCart}
-                className="rounded-lg p-2 text-muted hover:bg-paper"
-                aria-label="Close"
-              >
-                <X className="h-5 w-5" />
-              </button>
-            </div>
-
-            {placeSuccess ? (
-              <div className="px-4 py-8 text-center">
-                <p className="text-lg font-semibold text-ink">Thanks! Your order was sent to the shop.</p>
-                <p className="mt-2 text-sm text-muted">
-                  They&apos;ll see it in their Orders section and can update you when it&apos;s ready.
-                </p>
-                <button
-                  type="button"
-                  onClick={closeCart}
-                  className="mt-6 min-h-11 w-full rounded-xl bg-brand text-sm font-semibold text-white"
-                >
-                  Done
-                </button>
-              </div>
-            ) : (
-              <>
-                <ul className="min-h-0 flex-1 overflow-y-auto px-4 py-3">
-                  {lines.length === 0 ? (
-                    <li className="py-8 text-center text-sm text-muted">Cart is empty.</li>
-                  ) : (
-                    lines.map((line) => (
-                      <li
-                        key={line.key}
-                        className="flex items-start justify-between gap-3 border-b border-line py-3 last:border-0"
-                      >
-                        <div className="min-w-0">
-                          <p className="font-semibold text-ink">{line.name}</p>
-                          {line.comboDetail ? (
-                            <p className="text-xs text-muted">{line.comboDetail}</p>
-                          ) : line.variantLabel ? (
-                            <p className="text-xs text-muted">{line.variantLabel}</p>
-                          ) : null}
-                          <p className="mt-0.5 text-sm tabular-nums text-muted">
-                            {formatInr(line.priceInr)} each
-                          </p>
-                        </div>
-                        <div className="flex shrink-0 items-center gap-2">
-                          <button
-                            type="button"
-                            onClick={() => adjustQty(line.key, -1)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line"
-                            aria-label="Decrease quantity"
-                          >
-                            <Minus className="h-4 w-4" />
-                          </button>
-                          <span className="w-6 text-center text-sm font-semibold tabular-nums">{line.qty}</span>
-                          <button
-                            type="button"
-                            onClick={() => adjustQty(line.key, 1)}
-                            className="inline-flex h-8 w-8 items-center justify-center rounded-lg border border-line"
-                            aria-label="Increase quantity"
-                          >
-                            <Plus className="h-4 w-4" />
-                          </button>
-                        </div>
-                      </li>
-                    ))
-                  )}
-                </ul>
-                <div className="border-t border-line px-4 py-3">
-                  {!guestMobile?.trim() ? (
-                    <label className="block text-sm">
-                      <span className="font-semibold text-ink">Mobile (optional)</span>
-                      <input
-                        type="tel"
-                        inputMode="tel"
-                        autoComplete="tel"
-                        className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm"
-                        value={mobile}
-                        onChange={(e) => setMobile(e.target.value)}
-                        placeholder="So the shop can reach you"
-                      />
-                    </label>
-                  ) : null}
-                  <label className={`block text-sm ${guestMobile?.trim() ? '' : 'mt-3'}`}>
-                    <span className="font-semibold text-ink">Note for the shop (optional)</span>
-                    <textarea
-                      className="mt-1 w-full rounded-xl border border-line px-3 py-2 text-sm"
-                      rows={2}
-                      value={note}
-                      onChange={(e) => setNote(e.target.value)}
-                      placeholder="Delivery address, timing, etc."
-                    />
-                  </label>
-                  <div className="mt-3 flex items-center justify-between text-sm">
-                    <span className="font-semibold text-muted">Total</span>
-                    <span className="text-lg font-bold tabular-nums text-ink">{formatInr(total)}</span>
-                  </div>
-                  {placeError ? (
-                    <p className="mt-3 rounded-xl bg-red-50 px-3 py-2 text-center text-sm text-red-900">
-                      {placeError}
-                    </p>
-                  ) : null}
-                  {lines.length > 0 ? (
-                    <button
-                      type="button"
-                      disabled={placing}
-                      className="mt-4 flex min-h-11 w-full items-center justify-center rounded-xl bg-brand text-sm font-semibold text-white disabled:opacity-60"
-                      onClick={() => void placeOrder()}
-                    >
-                      {placing ? 'Placing order…' : 'Place order'}
-                    </button>
-                  ) : null}
-                </div>
-              </>
-            )}
-          </div>
+      {count > 0 && (
+        <div className={panel ? 'absolute inset-x-2.5 bottom-2.5 z-20'
+          : cn('fixed left-1/2 z-30 w-[min(100%-2rem,30rem)] -translate-x-1/2', raised ? 'bottom-[calc(88px+var(--mobile-nav-height,0px))]' : 'bottom-[max(16px,env(safe-area-inset-bottom))]')}>
+          <button type="button" onClick={() => { setPlaceSuccess(false); setPlaceError(null); setOpen(true); }}
+            className={cn('flex w-full cursor-pointer items-center justify-between gap-3 rounded-lg bg-brand font-semibold text-white shadow-(--shadow-menu-and-sheet) hover:bg-brand-dark',
+              panel ? 'min-h-11 px-3.5 text-[13px]' : 'min-h-12 px-4 text-[15px]')}>
+            <span className="truncate tabular-nums">{count} {count === 1 ? 'item' : 'items'}, {formatInr(total)}</span>
+            <span className="shrink-0">View order</span>
+          </button>
         </div>
-      ) : null}
+      )}
+      {open && (
+        <MenuSheet title={placeSuccess ? 'Order placed' : 'Your order'} onClose={closeCart} placement={placement}
+          footer={placeSuccess ? <button type="button" onClick={closeCart} className={primary}>Done</button> : <>
+            <div className="flex items-center justify-between font-semibold">
+              <span>Total</span><span className="text-lg tabular-nums">{formatInr(total)}</span>
+            </div>
+            {placeError && <p role="alert" className="mt-2 rounded-lg bg-red-50 px-3 py-2 text-sm text-red-700">{placeError}</p>}
+            {lines.length > 0 && <button type="button" disabled={placing} className={cn(primary, 'mt-3')} onClick={() => void placeOrder()}>{placing ? 'Placing order…' : 'Place order'}</button>}
+          </>}>
+          {placeSuccess ? (
+            <div role="status" className="flex flex-col items-center gap-2 px-4 py-8 text-center">
+              <span aria-hidden className="grid size-11 place-items-center rounded-lg bg-green-50 text-green-700"><CircleCheck size={22} /></span>
+              <p className="font-semibold">Thanks! Your order was sent to the shop.</p>
+              <p className="text-sm text-muted">They’ll see it in their Orders section and can update you when it’s ready.</p>
+            </div>
+          ) : (
+            <div className="px-4 pb-4">
+              <ul className="divide-y divide-line">
+                {lines.length === 0 ? <li className="py-8 text-center text-muted">Your order is empty.</li> : lines.map((line) => (
+                  <li key={line.key} className="flex flex-wrap items-center justify-between gap-2 py-3">
+                    <div className="min-w-28 flex-1 [overflow-wrap:anywhere]">
+                      <p className="font-semibold">{line.name}</p>
+                      <p className="text-[13px]/[19px] text-muted tabular-nums">
+                        {line.comboDetail || line.variantLabel ? `${line.comboDetail || line.variantLabel}, ` : ''}{formatInr(line.priceInr)} each
+                      </p>
+                    </div>
+                    <div className="flex shrink-0 items-center gap-1">
+                      <button type="button" disabled={placing} onClick={() => adjustQty(line.key, -1)} className={step} aria-label={`Decrease quantity of ${line.name}`}><Minus size={16} aria-hidden /></button>
+                      <span className="w-7 text-center font-semibold tabular-nums">{line.qty}</span>
+                      <button type="button" disabled={placing} onClick={() => adjustQty(line.key, 1)} className={step} aria-label={`Increase quantity of ${line.name}`}><Plus size={16} aria-hidden /></button>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+              {lines.length > 0 && (
+                <div className="flex flex-col gap-3 border-t border-line pt-3">
+                  {!guestMobile?.trim() && (
+                    <label className={label}>Mobile (optional)
+                      <input type="tel" inputMode="tel" autoComplete="tel" className={cn(input, 'min-h-11 font-normal')} value={mobile} disabled={placing} maxLength={32}
+                        onChange={(e) => setMobile(e.target.value)} placeholder="So the shop can reach you" />
+                    </label>
+                  )}
+                  <label className={label}>Note for the shop (optional)
+                    <textarea className={cn(input, 'font-normal')} rows={2} value={note} disabled={placing} maxLength={2000}
+                      onChange={(e) => setNote(e.target.value)} placeholder="Delivery address, timing, etc." />
+                  </label>
+                </div>
+              )}
+            </div>
+          )}
+        </MenuSheet>
+      )}
     </>
   );
-}
-
-/** Call after adding to cart so the bar refreshes. */
-export function bumpMenuCartRevision(setter: Dispatch<SetStateAction<number>>) {
-  setter((n) => n + 1);
 }

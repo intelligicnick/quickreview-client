@@ -1,21 +1,26 @@
-import { PageHeader } from '../components/PageHeader';
 import { useEffect, useState } from 'react';
+import { MapPin } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { useLocationContext } from '../lib/location-context';
+import { LocationStatus, SubpageHeader, tableFix, textLink } from '../components/settings/shared';
+import { Button, EmptyState, ResponsiveTable } from '../components/ui';
 import { api, ApiError } from '../lib/api';
+import { useLocationContext } from '../lib/location-context';
 import type { Business, Location } from '../lib/types';
 
 type Row = Location & { businessName: string };
 
 export function LocationsPage() {
-  const { setSelectedId } = useLocationContext();
+  const { selected, setSelectedId } = useLocationContext();
   const navigate = useNavigate();
   const [rows, setRows] = useState<Row[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(true);
+  const [attempt, setAttempt] = useState(0);
 
   useEffect(() => {
     let cancelled = false;
+    setLoading(true);
+    setError(null);
     void (async () => {
       try {
         const businesses = await api<Business[]>('/api/businesses');
@@ -32,83 +37,56 @@ export function LocationsPage() {
         if (!cancelled) setLoading(false);
       }
     })();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
+    return () => { cancelled = true; };
+  }, [attempt]);
+
+  const open = (row: Row) => (
+    <Button variant="secondary" size="sm" aria-label={`${row.id === selected?.id ? 'Open' : 'Select'} ${row.name} and open dashboard`}
+      onClick={() => { setSelectedId(row.id); navigate('/app'); }}>
+      {row.id === selected?.id ? 'Open' : 'Select'}
+    </Button>
+  );
+  const business = (row: Row) => <Link className={textLink} to={`/app/businesses/${row.businessId}`}>{row.businessName}</Link>;
 
   return (
     <div>
-      <PageHeader breadcrumb="Account" title="Locations" description="View the locations for all your businesses." />
-      {error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
-      {loading ? <p className="mt-6 text-sm text-muted">Loading…</p> : rows.length === 0 ? (
-        <div className="mt-6 rounded-2xl border border-dashed border-line bg-white p-8 text-center">
-          <p className="font-semibold">No locations yet</p>
-          <Link to="/app/businesses" className="mt-3 inline-block text-sm font-semibold text-brand">
-            Create a business first
-          </Link>
-        </div>
-      ) : (
-        <>
-          <div className="mt-6 space-y-3 md:hidden">
-            {rows.map((row) => (
-              <div key={row.id} className="rounded-2xl border border-line bg-white p-4">
-                <p className="font-semibold">{row.name}</p>
-                <Link className="mt-1 inline-block text-sm font-medium text-brand" to={`/app/businesses/${row.businessId}`}>
-                  {row.businessName}
-                </Link>
-                <p className="mt-2 text-xs font-semibold uppercase tracking-wide text-muted">{row.status}</p>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setSelectedId(row.id);
-                    navigate('/app');
-                  }}
-                  className="mt-3 text-sm font-semibold text-brand"
-                >
-                  Select & open dashboard
-                </button>
+      <SubpageHeader back="/app/settings?tab=business" backLabel="Settings" title="Locations"
+        description="View the locations for all your businesses." />
+      <div className={tableFix}>
+        <ResponsiveTable label="Locations" loading={loading} error={error} onRetry={() => setAttempt((n) => n + 1)}
+          empty={!rows.length && (
+            <EmptyState icon={<MapPin />} title="No locations yet" description="Locations you add to a business show up here."
+              action={<Link to="/app/businesses" className="ui-btn ui-btn-primary">Create a business first</Link>} />
+          )}
+          mobileRows={rows.map((row) => (
+            <li key={row.id} className="flex items-center gap-3 px-4 py-3">
+              <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
+                <div className="flex flex-wrap items-center gap-2"><p className="font-semibold">{row.name}</p><LocationStatus status={row.status} /></div>
+                {business(row)}
               </div>
+              {open(row)}
+            </li>
+          ))}>
+          <thead>
+            <tr>
+              <th scope="col">Location</th>
+              <th scope="col">Business</th>
+              <th scope="col">Status</th>
+              <th scope="col" className="text-right">Dashboard</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row) => (
+              <tr key={row.id}>
+                <td><strong>{row.name}</strong>{row.address && <p className="text-[13px]/[19px] text-muted">{row.address}</p>}</td>
+                <td>{business(row)}</td>
+                <td><LocationStatus status={row.status} /></td>
+                <td className="text-right">{open(row)}</td>
+              </tr>
             ))}
-          </div>
-          <div className="mt-6 hidden overflow-hidden rounded-2xl border border-line bg-white md:block">
-            <table className="w-full text-left text-sm">
-              <thead className="bg-paper text-xs uppercase tracking-wide text-muted">
-                <tr>
-                  <th className="px-4 py-3">Location</th>
-                  <th className="px-4 py-3">Business</th>
-                  <th className="px-4 py-3">Status</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((row) => (
-                  <tr key={row.id} className="border-t border-line">
-                    <td className="px-4 py-3 font-medium">{row.name}</td>
-                    <td className="px-4 py-3">
-                      <Link className="text-brand" to={`/app/businesses/${row.businessId}`}>
-                        {row.businessName}
-                      </Link>
-                    </td>
-                    <td className="px-4 py-3 text-muted">
-                      <span className="mr-3">{row.status}</span>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSelectedId(row.id);
-                          navigate('/app');
-                        }}
-                        className="font-semibold text-brand"
-                      >
-                        Select
-                      </button>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
+          </tbody>
+        </ResponsiveTable>
+      </div>
     </div>
   );
 }

@@ -1,5 +1,6 @@
 import { useRef, useState, type FormEvent } from 'react';
-import { Loader2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
+import { Alert, Button, Field } from '../ui';
 import { ApiError } from '../../lib/api';
 import { BrandMark } from '../BrandMark';
 import { normalizeMobile } from '../../lib/normalize-mobile';
@@ -74,67 +75,27 @@ export function MenuStoreGuestGate({
   }
 
   return (
-    <div className="flex min-h-dvh flex-col bg-gradient-to-b from-brand/8 via-paper to-paper px-4 py-8">
-      <BrandMark className="mx-auto !h-7 opacity-80" />
-      <div className="mx-auto mt-8 w-full max-w-md rounded-3xl border border-line/80 bg-white p-6 shadow-lg shadow-brand/5">
-        <p className="text-center text-sm font-medium text-muted">Welcome to</p>
-        <h1 className="mt-1 text-center text-2xl font-bold tracking-tight text-ink">{locationName}</h1>
-        <p className="mt-2 text-center text-sm text-muted">
+    <main className="merchant-theme flex min-h-dvh flex-col items-center bg-paper px-4 py-8">
+      <BrandMark />
+      <div className="mt-8 w-full max-w-sm rounded-xl border border-line bg-white p-5">
+        <p className="text-center text-sm text-muted">Welcome to</p>
+        <h1 className="mt-1 text-center text-2xl/8 font-semibold tracking-[-0.02em] [overflow-wrap:anywhere]">{locationName}</h1>
+        <p className="mt-2 text-center text-[15px]/[22px] text-muted">
           Enter your mobile to browse, order{revisitCode ? ', and see your visit rewards' : ''}.
         </p>
-
-        <form className="mt-8 space-y-4" onSubmit={(e) => void onSubmit(e)}>
-          <label className="block">
-            <span className="text-sm font-semibold text-ink">Mobile number</span>
-            <input
-              type="tel"
-              inputMode="tel"
-              autoComplete="tel"
-              placeholder="10-digit mobile"
-              className="mt-2 w-full rounded-2xl border border-line px-4 py-4 text-lg tracking-wide outline-none ring-brand focus:ring-2"
-              value={mobile}
-              onChange={(e) => setMobile(e.target.value)}
-              required
-            />
-          </label>
-
+        <form className="mt-6 flex flex-col gap-4" onSubmit={(e) => void onSubmit(e)}>
+          <Field label="Mobile number" type="tel" inputMode="tel" autoComplete="tel" placeholder="10-digit mobile"
+            value={mobile} onChange={(e) => setMobile(e.target.value)} required />
           {revisitCode && (customerNameMode === 'required' || name) ? (
-            <label className="block">
-              <span className="text-sm font-semibold text-ink">
-                Your name {customerNameMode === 'optional' ? '(optional)' : ''}
-              </span>
-              <input
-                type="text"
-                autoComplete="name"
-                placeholder="Add your name"
-                className="mt-2 w-full rounded-2xl border border-line px-4 py-3 text-base outline-none ring-brand focus:ring-2"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required={customerNameMode === 'required'}
-              />
-            </label>
+            <Field label={customerNameMode === 'optional' ? 'Your name (optional)' : 'Your name'} type="text" autoComplete="name"
+              placeholder="Add your name" value={name} onChange={(e) => setName(e.target.value)} required={customerNameMode === 'required'} />
           ) : revisitCode ? (
-            <button
-              type="button"
-              className="text-sm font-semibold text-brand"
-              onClick={() => setName(' ')}
-            >
-              + Add your name
-            </button>
+            <Button variant="link" className="self-start" onClick={() => setName(' ')}><Plus aria-hidden />Add your name</Button>
           ) : null}
-
-          {error ? <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
-
-          <button
-            type="submit"
-            disabled={submitting}
-            className="flex w-full min-h-14 items-center justify-center gap-2 rounded-2xl bg-brand text-lg font-bold text-white shadow-md shadow-brand/25 hover:bg-brand-dark disabled:opacity-60"
-          >
-            {submitting ? <Loader2 className="h-5 w-5 animate-spin" /> : null}
-            Continue
-          </button>
+          {error ? <Alert variant="error">{error}</Alert> : null}
+          <Button type="submit" loading={submitting} className="w-full md:min-h-11!">Continue</Button>
         </form>
       </div>
-    </div>
+    </main>
   );
 }

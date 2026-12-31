@@ -13,7 +13,7 @@ export type CommerceCategory = {
   items: CommerceMenuItem[];
 };
 
-/** Map Quick Commerce menu hub categories into CRM catalog rows. */
+/** Map QuickPick menu hub categories into CRM catalog rows. */
 export function mergeCommerceCatalog(
   state: CrmState,
   categories: CommerceCategory[],

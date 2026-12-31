@@ -1,0 +1,121 @@
+/* QuickReview handoff. Scope the palette to the merchant app and its guest forms. */
+:is(.merchant-shell, .merchant-theme) {
+  --font-body: 'Inter Variable', Inter, system-ui, sans-serif;
+  --font-sans: var(--font-body);
+  --font-display: var(--font-body);
+  --blue: #155DFC;
+  --blue-700: #1249CC;
+  --blue-50: #EEF4FF;
+  --ink: #101828;
+  --body: #344054;
+  --muted: #667085;
+  --ground: #F7F8FA;
+  --surface: #FFF;
+  --line: #E4E7EC;
+  --green-700: #047857;
+  --green-50: #ECFDF3;
+  --amber-800: #B45309;
+  --amber-50: #FFF7E6;
+  --red-700: #B42318;
+  --red-50: #FEF3F2;
+  --color-brand: var(--blue);
+  --color-brand-dark: var(--blue-700);
+  --color-blue-50: var(--blue-50);
+  --color-ink: var(--ink);
+  --color-body: var(--body);
+  --color-muted: var(--muted);
+  --color-ground: var(--ground);
+  --color-paper: var(--ground);
+  --color-line: var(--line);
+  --color-line-soft: var(--line);
+  --color-control-border: #D0D5DD;
+  --color-toggle-off: #98A2B3;
+  --color-success: #059669;
+  --color-green-700: var(--green-700);
+  --color-green-50: var(--green-50);
+  --color-warning: #D97706;
+  --color-amber-800: var(--amber-800);
+  --color-amber-50: var(--amber-50);
+  --color-error: #DC2626;
+  --color-red-700: var(--red-700);
+  --color-red-50: var(--red-50);
+  --color-table-header: #F0F5FF;
+  --color-tile-blue: #EAF1FF;
+  --color-tile-green: #E7F8EF;
+  --color-tile-amber: #FFF6E0;
+  --color-tile-purple: #F1ECFE;
+  --color-tile-purple-text: #6D3FD4;
+  --radius-control: 8px;
+  --radius-card: 12px;
+  --radius-sheet: 16px;
+  --radius-lg: var(--radius-control);
+  --radius-xl: var(--radius-card);
+  --radius-2xl: var(--radius-card);
+  --shadow-menu-and-sheet: 0 12px 28px rgb(16 24 40 / 16%);
+  --shadow-save-bar: 0 4px 12px rgb(16 24 40 / 8%);
+  --panel-shadow: none;
+  --mobile-nav-height: 0px;
+  --focus-ring: 2px solid var(--blue);
+  color: var(--ink);
+  font: 400 14px/20px var(--font-body);
+}
+:is(.merchant-shell,.merchant-theme) svg.lucide { stroke-width: 1.75; flex-shrink: 0; }
+:is(.merchant-shell,.merchant-theme) .field {
+  min-height: 40px;
+  border-radius: var(--radius-control);
+  border-color: var(--color-control-border);
+  padding: 8px 12px;
+  font-size: 14px;
+}
+:is(.merchant-shell,.merchant-theme) textarea.field { min-height: 6rem; }
+:is(.merchant-shell,.merchant-theme) .btn-gradient {
+  background: var(--blue); box-shadow: none; border-radius: var(--radius-control);
+}
+.merchant-shell .btn-gradient:enabled:hover { background: var(--blue-700); }
+.merchant-shell .btn-gradient:focus-visible { outline: var(--focus-ring); }
+.merchant-shell .field:focus { outline: var(--focus-ring); }
+.merchant-shell :is(a.ui-btn) { display: inline-flex; align-items: center; justify-content: center; gap: 8px; min-height: 36px; padding: 6px 14px; border: 1px solid var(--color-control-border); border-radius: var(--radius-control); background: #fff; color: var(--body); font-weight: 600; font-size: 14px; line-height: 20px; }
+.merchant-shell a.ui-btn:hover { background: var(--ground); }
+.merchant-shell a.ui-btn-primary { background: var(--blue); border-color: var(--blue); color: #fff; }
+.merchant-shell a.ui-btn-primary:hover { background: var(--blue-700); }
+.merchant-shell > aside { width: 240px; }
+.merchant-shell > aside[data-compact=true] { width: 64px; }
+.merchant-shell :where(main, section, article, form, fieldset) { min-width: 0; }
+.merchant-shell main :where(h1,h2,h3,p) { overflow-wrap: anywhere; }
+.merchant-shell main :where(thead) { background: var(--color-table-header); }
+.merchant-shell .merchant-nav a:not([aria-current]):hover { background: var(--ground); }
+.merchant-shell .merchant-tabs { padding: 4px 4px max(4px, env(safe-area-inset-bottom)); }
+.merchant-shell .merchant-tabs a[aria-current] { color: var(--blue); }
+.merchant-shell .merchant-tabs a:focus-visible { outline-offset: -2px; border-radius: var(--radius-control); }
+@media (width < 768px) {
+  .merchant-shell {
+    display: flex;
+    flex-direction: column;
+    --mobile-nav-height: calc(57px + max(4px, env(safe-area-inset-bottom)));
+    font-size: 15px; line-height: 22px;
+  }
+  .merchant-shell > div:not(.viewing-as) { display: contents; }
+  .merchant-shell > div > header { order: -1; min-height: calc(56px + env(safe-area-inset-top)); padding-top: env(safe-area-inset-top); }
+  .merchant-shell > div > header.hidden + main { padding-top: calc(16px + env(safe-area-inset-top)); }
+  .merchant-shell > div > header + main:has(.mobile-header) { padding-top: 0; }
+  .merchant-shell > div > main:has(.mobile-header) > [role=alert] { margin-top: 16px; }
+  .mobile-header { position: sticky; top: 0; z-index: 20; display: flex; align-items: center; gap: 4px; min-height: calc(56px + env(safe-area-inset-top)); margin: 0 -16px 12px; padding: env(safe-area-inset-top) 8px 0; background: #fff; border-bottom: 1px solid var(--line); }
+  .mobile-header:has(+ .mobile-tabs) { margin-bottom: 0; border-bottom: 0; }
+  .merchant-shell .mobile-tabs { display: flex; width: auto; max-width: none; margin: 0 -16px 12px; padding: 0 4px; background: #fff; }
+  .merchant-shell:has(.mobile-actions[data-hide-nav], .save-bar, [data-hide-nav]) { --mobile-nav-height: env(safe-area-inset-bottom); }
+  .merchant-shell:has(.mobile-actions[data-hide-nav], .save-bar, [data-hide-nav]) > .merchant-tabs { display: none; }
+  .merchant-shell > div > main:has(.mobile-actions, .save-bar) { padding-bottom: calc(96px + var(--mobile-nav-height)); }
+  .merchant-shell :is(.mobile-actions, .save-bar) { position: fixed; inset: auto 0 var(--mobile-nav-height); z-index: 20; display: flex; gap: 8px; margin: 0; padding: 12px 16px; background: #fff; border: 0; border-top: 1px solid var(--line); border-radius: 0; }
+  .merchant-shell .save-bar { flex-direction: column; }
+  .merchant-shell .mobile-actions > :is(button, a):not([aria-label]) { flex: 1 1 0; min-width: 0; }
+  .merchant-shell .mobile-actions > :is(button, a) { min-height: 48px; }
+  .merchant-shell a.ui-btn { min-height: 44px; font-size: 15px; }
+  .merchant-shell .mobile-actions > a.ui-btn { min-height: 48px; }
+  .merchant-shell > div > main { padding-bottom: calc(16px + var(--mobile-nav-height)); }
+  :is(.merchant-shell,.merchant-theme) :is(input:not([type=checkbox],[type=radio],[type=range]),textarea,select,.field) { font-size: 16px; }
+  :is(.merchant-shell,.merchant-theme) :where(button,select,.field) { min-height: 44px; }
+  .merchant-shell :focus { scroll-margin-block: 100px calc(80px + var(--mobile-nav-height)); }
+}
+@media print {
+  .merchant-shell > .merchant-tabs, .merchant-shell > .viewing-as { display: none; }
+}

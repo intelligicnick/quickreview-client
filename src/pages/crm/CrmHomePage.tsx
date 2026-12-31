@@ -1,179 +1,162 @@
 import { useState } from 'react';
+import { Ellipsis, FileText, IndianRupee, Plus, ReceiptText, RefreshCw, Search, Users } from 'lucide-react';
 import { Link, useNavigate } from 'react-router-dom';
-import { CommerceSyncBanner } from '../../components/crm/CommerceSyncBanner';
-import { CustomerCard } from '../../components/crm/CustomerCard';
-import { DocCard } from '../../components/crm/DocCard';
-import { QuotationViewDrawer } from '../../components/crm/QuotationViewDrawer';
-import { StatTile } from '../../components/ui/StatTile';
-import { formatInr, isToday, pendingAmount } from '../../lib/crm/format';
-import { crmPath } from '../../lib/crm/paths';
-import { useCrmCreateDrawer } from '../../components/crm/CrmCreateDrawer';
+import { CommerceSyncBanner, syncSummary } from '../../components/crm/CommerceSyncBanner';
+import { useCrmActions } from '../../components/crm/CrmActions';
+import { CrmNotice } from '../../components/crm/CrmNotice';
+import { captionClass, ContactIcons, CrmList, CrmSection, CustomerCell, DocPill, IconTile, linkClass, QuietEmpty, stackClass, StagePill } from '../../components/crm/CrmUi';
+import { DocActions } from '../../components/crm/DocView';
+import { FollowUpHeading, FollowUpItem, followUpMessage } from '../../components/crm/FollowUpItem';
+import { QuickAddSheet } from '../../components/crm/QuickAddSheet';
+import { Button, IconButton, ListRow, MobileHeader, Panel, SplitLayout, StatTile, useIsMobile } from '../../components/ui';
 import { useCrm } from '../../lib/crm/context';
+import { formatDayMonth, formatInr, formatRelativeDay, formatShortDate } from '../../lib/crm/format';
+import { crmPath, customerPath } from '../../lib/crm/paths';
+import { crmSummary, docTitle, isOpenQuote } from '../../lib/crm/view';
+import { formatIndianPhone } from '../../lib/format-phone';
+import { initialsFromName } from '../../lib/initials';
+
+const lowerDay = (iso: string) => {
+  const day = formatRelativeDay(iso);
+  return ['Today', 'Tomorrow', 'Yesterday'].includes(day) ? day.toLowerCase() : formatDayMonth(iso);
+};
 
 export function CrmHomePage() {
+  const { state, customerById } = useCrm();
+  const { openCustomer, openFollowUp, viewDoc } = useCrmActions();
   const navigate = useNavigate();
-  const { openEditDocument } = useCrmCreateDrawer();
-  const { state, customerById, logCall, convertQuotationToInvoice } = useCrm();
-  const [viewQuoteId, setViewQuoteId] = useState<string | null>(null);
-  const viewDoc = viewQuoteId
-    ? state.quotations.find((q) => q.id === viewQuoteId && q.documentType === 'quotation')
-    : undefined;
-  const viewCustomer = viewDoc ? customerById(viewDoc.customerId) : undefined;
-  const customers = state.customers.length;
-  const interestedCount = state.customers.filter((c) => c.status === 'interested').length;
-  const quotedCount = state.customers.filter((c) => c.status === 'quotation').length;
-  const quotes = state.quotations.filter((q) => q.documentType === 'quotation');
-  const invoices = state.quotations.filter((q) => q.documentType === 'invoice');
-  const unpaidInvoices = invoices.filter((i) => i.status !== 'paid');
-  const openQuotes = quotes.filter((q) => q.status === 'sent' || q.status === 'draft');
-  const openQuotesValue = openQuotes.reduce((sum, q) => sum + q.total, 0);
-  const unpaidInvoiceTotal = unpaidInvoices.reduce((sum, i) => sum + i.total, 0);
-  const salesPending = state.sales.reduce((sum, s) => sum + pendingAmount(s), 0);
-  const dueToday = state.followUps.filter((f) => !f.completedAt && isToday(f.dueAt));
-  const openFollowUpCount = state.followUps.filter((f) => !f.completedAt).length;
-  const nextFollowUp = state.followUps
-    .filter((f) => !f.completedAt)
-    .sort((a, b) => a.dueAt.localeCompare(b.dueAt))[0];
+  const mobile = useIsMobile();
+  const [adding, setAdding] = useState(false);
+  const s = crmSummary(state);
+  const next = s.followUps.find((f) => customerById(f.customerId));
+  const nextCustomer = next && customerById(next.customerId);
+  const customers = state.customers.slice(0, 4);
+  const recent = [...s.quotes].sort((a, b) => Number(isOpenQuote(b)) - Number(isOpenQuote(a)) || b.createdAt.localeCompare(a.createdAt)).slice(0, 3);
+  const go = (seg: string) => navigate(crmPath(seg));
 
-  const recentCustomers = state.customers.slice(0, 4);
-  const recentQuotes = openQuotes.slice(0, 4);
+  const noFollowUps = (
+    <div className="flex flex-wrap items-center gap-3 px-4 py-4 md:px-5">
+      <p className="flex-1 text-muted">Nothing scheduled.</p>
+      {state.customers.length > 0 && <Button variant="secondary" onClick={() => openFollowUp()}>Add follow-up</Button>}
+    </div>
+  );
+  const noCustomers = (
+    <div className="flex flex-col items-start gap-3 px-4 py-4 md:px-5">
+      <p className="text-muted">Add customers to send quotations and invoices.</p>
+      <Button variant="secondary" onClick={openCustomer}>Add customer</Button>
+    </div>
+  );
+  const allFollowUps = <Link to={crmPath('follow-ups')} className={linkClass}>All follow-ups</Link>;
 
-  const nextByCustomer = new Map<string, (typeof state.followUps)[0]>();
-  for (const fu of state.followUps) {
-    if (fu.completedAt) continue;
-    const prev = nextByCustomer.get(fu.customerId);
-    if (!prev || new Date(fu.dueAt) < new Date(prev.dueAt)) nextByCustomer.set(fu.customerId, fu);
+  if (mobile) {
+    return (
+      <div>
+        <MobileHeader title="CRM" actions={<>
+          <IconButton variant="ghost" aria-label="Search CRM" onClick={() => go('search')}><Search aria-hidden /></IconButton>
+          <button type="button" aria-label="Add new" onClick={() => setAdding(true)}
+            className="mr-2 grid size-11 shrink-0 place-items-center rounded-lg bg-brand text-white active:bg-brand-dark">
+            <Plus size={20} aria-hidden />
+          </button>
+        </>} />
+        <div className={stackClass}>
+          <CrmNotice />
+          <div className="grid grid-cols-2 gap-2">
+            <StatTile tone="purple" icon={<FileText />} label="Open quotes" value={formatInr(s.openQuotesValue)}
+              helper={s.openQuotes.length ? `${s.openQuotes.length} waiting` : 'None waiting'} onClick={() => go('quotations')} />
+            <StatTile tone="amber" icon={<IndianRupee />} label="Sales due" value={formatInr(s.salesDue)}
+              helper="Not fully paid" onClick={() => go('sales?filter=pending')} />
+            <StatTile tone="blue" icon={<ReceiptText />} label="Unpaid invoices" value={formatInr(s.unpaidValue)}
+              helper={s.unpaid.length ? `${s.unpaid.length} due` : 'None due'} onClick={() => go('invoices')} />
+            <StatTile tone="green" icon={<Users />} label="Customers" value={state.customers.length} onClick={() => go('customers')} />
+          </div>
+          <CrmSection title="Up next" action={allFollowUps}>
+            {next && nextCustomer ? (
+              <div className="flex items-center gap-2 py-3 pr-2 pl-4">
+                <CustomerCell customer={nextCustomer} className="flex-1" detail={`${next.reason || 'Follow-up'}, ${lowerDay(next.dueAt)}`} />
+                <ContactIcons customer={nextCustomer} message={followUpMessage(next, nextCustomer)} />
+              </div>
+            ) : noFollowUps}
+          </CrmSection>
+          <CrmSection title="Customers">
+            {customers.length ? (
+              <CrmList>
+                {customers.map((c) => (
+                  <ListRow key={c.id} to={customerPath(c.id)} leading={initialsFromName(c.name)} title={c.name}
+                    subtitle={c.company || formatIndianPhone(c.mobile)} trailing={<StagePill stage={c.status} />} />
+                ))}
+                {state.customers.length > customers.length && <ListRow to={crmPath('customers')} title={`View all ${state.customers.length} customers`} />}
+              </CrmList>
+            ) : noCustomers}
+          </CrmSection>
+          <Panel flush>
+            <CrmList label="CRM sections">
+              <ListRow to={crmPath('quotations')} leading={<IconTile><FileText /></IconTile>} title="Quotations"
+                subtitle={s.quotes.length ? `${s.openQuotes.length} open` : 'None yet'} />
+              <ListRow to={crmPath('invoices')} leading={<IconTile><ReceiptText /></IconTile>} title="Invoices"
+                subtitle={!s.invoices.length ? 'None yet' : s.unpaid.length ? `${s.unpaid.length} unpaid` : 'All paid'} />
+              <ListRow to={crmPath('products')} leading={<IconTile><RefreshCw /></IconTile>} title="QuickPick catalogue"
+                subtitle={syncSummary(state.commerceSync, true)} />
+              <ListRow to={crmPath('more')} leading={<IconTile><Ellipsis /></IconTile>} title="More in CRM"
+                subtitle="Sales, reports, team and settings" />
+            </CrmList>
+          </Panel>
+        </div>
+        <QuickAddSheet open={adding} onClose={() => setAdding(false)} />
+      </div>
+    );
   }
 
   return (
-    <div className="space-y-3">
-      <QuotationViewDrawer
-        open={viewQuoteId != null}
-        doc={viewDoc ?? null}
-        customer={viewCustomer}
-        state={state}
-        onClose={() => setViewQuoteId(null)}
-      />
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <StatTile
-          compact
-          label="Customers"
-          value={customers}
-          helper={customers === 0 ? 'View all' : `${interestedCount} interested · ${quotedCount} quoted`}
-          onClick={() => navigate(crmPath('customers'))}
-        />
-        <StatTile
-          compact
-          label="Open quotes"
-          value={formatInr(openQuotesValue)}
-          helper={`${openQuotes.length} open`}
-          onClick={() => navigate(crmPath('quotations'))}
-        />
-        <StatTile
-          compact
-          label="Unpaid inv."
-          value={formatInr(unpaidInvoiceTotal)}
-          helper={`${unpaidInvoices.length} due`}
-          onClick={() => navigate(crmPath('invoices'))}
-        />
-        <StatTile
-          compact
-          label="Sales due"
-          value={formatInr(salesPending)}
-          helper="Not fully paid"
-          onClick={() => navigate(crmPath('sales'))}
-        />
-      </div>
-
-      <div className="grid grid-cols-2 gap-2">
-        <Link
-          to={crmPath('follow-ups')}
-          className="rounded-xl border border-line bg-white p-2.5 hover:border-brand/30"
-        >
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Follow-ups</p>
-          <p className="mt-1 font-display text-xl font-semibold tabular-nums">{openFollowUpCount}</p>
-          <p className="mt-0.5 line-clamp-2 text-[10px] leading-snug text-muted">
-            {dueToday.length > 0 ? `${dueToday.length} due today` : 'Scheduled reminders'}
-          </p>
-        </Link>
-        <Link
-          to={crmPath('follow-ups')}
-          className="rounded-xl border border-line bg-white p-2.5 hover:border-brand/30"
-        >
-          <p className="text-[10px] font-semibold uppercase tracking-wide text-muted">Up next</p>
-          {nextFollowUp ? (
-            <>
-              <p className="mt-1 line-clamp-1 text-sm font-semibold text-ink">
-                {nextFollowUp.reason || 'Follow-up'}
-              </p>
-              <p className="text-[10px] text-muted">
-                {new Date(nextFollowUp.dueAt).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' })}
-              </p>
-            </>
-          ) : (
-            <p className="mt-1 text-sm text-muted">Nothing scheduled</p>
-          )}
-        </Link>
-      </div>
-
-      <CommerceSyncBanner />
-
-      {recentQuotes.length > 0 ? (
-        <section>
-          <div className="mb-2 flex items-center justify-between">
-            <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Recent quotations</h2>
-            <Link to={crmPath('quotations')} className="text-xs font-semibold text-brand">
-              View all
-            </Link>
-          </div>
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {recentQuotes.map((doc) => {
-              const customer = customerById(doc.customerId);
-              if (!customer) return null;
-              return (
-                <li key={doc.id}>
-                  <DocCard
-                    compact
-                    doc={doc}
-                    customer={customer}
-                    profile={state.profile}
-                    onViewQuote={() => setViewQuoteId(doc.id)}
-                    onEdit={() => openEditDocument(doc.id)}
-                    onConvert={() => convertQuotationToInvoice(doc.id)}
-                  />
+    <div className={stackClass}>
+      <CrmNotice />
+      <SplitLayout aside={<>
+        <Panel flush title="Customers" action={<Link to={crmPath('customers')} className={linkClass}>View all</Link>}>
+          {customers.length ? (
+            <ul className="divide-y divide-line">
+              {customers.map((c) => (
+                <li key={c.id} className="flex items-center gap-3 px-5 py-3">
+                  <CustomerCell customer={c} detail={c.company || formatIndianPhone(c.mobile)} className="flex-1" />
+                  <ContactIcons customer={c} />
                 </li>
-              );
-            })}
-          </ul>
-        </section>
-      ) : null}
-
-      <section>
-        <div className="mb-2 flex items-center justify-between">
-          <h2 className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Customers</h2>
-          <Link to={crmPath('customers')} className="text-xs font-semibold text-brand">
-            View all
-          </Link>
-        </div>
-        {recentCustomers.length === 0 ? (
-          <p className="rounded-xl border border-dashed border-line py-6 text-center text-sm text-muted">
-            Add customers to send quotes and invoices.
-          </p>
-        ) : (
-          <ul className="grid gap-2 sm:grid-cols-2">
-            {recentCustomers.map((c) => (
-              <li key={c.id}>
-                <CustomerCard
-                  compact
-                  customer={c}
-                  nextFollowUp={nextByCustomer.get(c.id)}
-                  onCall={() => logCall(c.id)}
-                />
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+              ))}
+            </ul>
+          ) : noCustomers}
+        </Panel>
+        <CommerceSyncBanner />
+      </>}>
+        <Panel flush title="Up next" action={allFollowUps}>
+          {next && nextCustomer ? (
+            <>
+              <FollowUpHeading iso={next.dueAt} as="p" />
+              <ul><FollowUpItem followUp={next} customer={nextCustomer} /></ul>
+            </>
+          ) : noFollowUps}
+        </Panel>
+        <Panel flush title="Recent quotations" action={<Link to={crmPath('quotations')} className={linkClass}>View all</Link>}>
+          {recent.length ? (
+            <ul className="divide-y divide-line">
+              {recent.map((doc) => {
+                const c = customerById(doc.customerId);
+                if (!c) return null;
+                return (
+                  <li key={doc.id} className="flex flex-wrap items-center gap-3 px-5 py-3.5">
+                    <button type="button" onClick={() => viewDoc(doc.id)} className="group flex min-w-0 flex-[1_1_200px] items-center gap-3 text-left">
+                      <IconTile blue><FileText /></IconTile>
+                      <span className="min-w-0 flex-1">
+                        <span className="block font-semibold group-hover:underline">{doc.number} · {docTitle(doc)}</span>
+                        <span className={`block ${captionClass}`}>{c.name} · {formatShortDate(doc.createdAt)}</span>
+                      </span>
+                    </button>
+                    <DocPill doc={doc} />
+                    <span className="text-[15px]/[22px] font-semibold tabular-nums">{formatInr(doc.total)}</span>
+                    <DocActions doc={doc} customer={c} ghost />
+                  </li>
+                );
+              })}
+            </ul>
+          ) : <QuietEmpty>Quotations you create will be listed here.</QuietEmpty>}
+        </Panel>
+      </SplitLayout>
     </div>
   );
 }

@@ -1,229 +1,154 @@
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
+import { Link as LinkIcon, MapPin, Printer, QrCode, Store } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
-import { QrCodePreview } from '../components/QrCodePreview';
-import { QRCard } from '../components/ui/QRCard';
-import { Button } from '../components/ui/Button';
-import { api, ApiError } from '../lib/api';
-import { isProductAccessLive } from '../lib/product-access';
-import { loadWorkspaceSnapshot } from '../lib/location-workspace';
-import { useLocationContext } from '../lib/location-context';
+import { errorText, RowIcon, StateFrame } from '../components/marketplace/shared';
+import { ActivationQr, type LocationQr } from '../components/qr/ActivationQr';
+import { LinkStandeeForm } from '../components/qr/LinkStandeeForm';
+import { Alert, Button, EmptyState, ErrorState, IconButton, ListRow, LoadingState, Panel, QRCard, useIsMobile } from '../components/ui';
+import { api } from '../lib/api';
+import { productAccessGateReason } from '../lib/product-access';
+import { loadWorkspaceSnapshot, type ProductAccess, type WorkspaceSnapshot } from '../lib/location-workspace';
+import { useLocationContext, type LocationOption } from '../lib/location-context';
 import { qrAppearanceFromContrib } from '../lib/plugins/contrib';
 import { usePluginContrib } from '../lib/plugins/usePluginContrib';
 
+const TITLE = 'QR codes and standees';
+
 export function QrCodesPage() {
-  const { selected } = useLocationContext();
-  const pluginContrib = usePluginContrib(selected?.businessId, 'qr.preview', selected?.id);
-  const qrAppearance = qrAppearanceFromContrib(pluginContrib);
-  const [snapshot, setSnapshot] = useState<Awaited<ReturnType<typeof loadWorkspaceSnapshot>> | null>(null);
+  const { selected, loading } = useLocationContext();
+  return <LocationCodes key={selected?.id} selected={selected} loading={loading} />;
+}
+
+function gate(title: string, access: ProductAccess) {
+  const reason = productAccessGateReason(access);
+  return {
+    unlocked: reason === 'live',
+    lockReason: reason === 'expired' ? ('expired' as const) : ('inactive' as const),
+    unlockLabel: reason === 'expired'
+      ? `Renew your ${title} plan to unlock this QR code and link.`
+      : `Select a ${title} plan to unlock this QR code and link.`,
+  };
+}
+
+function LocationCodes({ selected, loading }: { selected: LocationOption | null; loading: boolean }) {
+  const mobile = useIsMobile();
+  const locationId = selected?.id;
+  const qrAppearance = qrAppearanceFromContrib(usePluginContrib(selected?.businessId, 'qr.preview', locationId));
+  const [snapshot, setSnapshot] = useState<WorkspaceSnapshot | null>(null);
+  const [locationQrs, setLocationQrs] = useState<LocationQr[]>([]);
   const [error, setError] = useState<string | null>(null);
-  const [standeeCode, setStandeeCode] = useState('');
-  const [standeeKind, setStandeeKind] = useState<'review' | 'menu' | 'revisit' | 'connect'>('review');
-  const [standeeMsg, setStandeeMsg] = useState<string | null>(null);
-  const [locationQrs, setLocationQrs] = useState<
-    { code: string; claimUrl: string; targetUrl: string | null; isMerchantDigital: boolean }[]
-  >([]);
+  const [attempt, setAttempt] = useState(0);
+  const [sheet, setSheet] = useState<'link' | 'activation' | null>(null);
 
   useEffect(() => {
-    if (!selected) {
-      setSnapshot(null);
-      setLocationQrs([]);
-      return;
-    }
+    setSnapshot(null);
+    setLocationQrs([]);
+    setError(null);
+    if (!locationId) return;
     let cancelled = false;
-    void (async () => {
-      try {
-        const [data, qrs] = await Promise.all([
-          loadWorkspaceSnapshot(selected.id),
-          api<
-            {
-              code: string;
-              claimUrl: string;
-              targetUrl: string | null;
-              isMerchantDigital: boolean;
-            }[]
-          >(`/api/locations/${selected.id}/qr-codes`),
-        ]);
-        if (!cancelled) {
-          setSnapshot(data);
-          setLocationQrs(qrs);
-          setError(null);
-        }
-      } catch (err) {
-        if (!cancelled) setError(err instanceof ApiError ? err.message : 'Could not load QR codes');
-      }
-    })();
+    Promise.all([loadWorkspaceSnapshot(locationId), api<LocationQr[]>(`/api/locations/${locationId}/qr-codes`)])
+      .then(([data, qrs]) => {
+        if (cancelled) return;
+        setSnapshot(data);
+        setLocationQrs(qrs);
+        if (!data.review || !data.menu || !data.connect) setError('Some QR codes couldn’t load.');
+      })
+      .catch((err) => {
+        if (!cancelled) setError(errorText(err, 'Could not load QR codes'));
+      });
     return () => {
       cancelled = true;
     };
-  }, [selected]);
+  }, [locationId, attempt]);
 
-  async function claimStandee() {
-    if (!selected || !standeeCode.trim()) return;
+  async function refreshQrs() {
     try {
-      const result = await api<{ targetUrl: string; code: string }>(
-        `/api/locations/${selected.id}/qr-codes/claim`,
-        { method: 'POST', body: { code: standeeCode.trim(), kind: standeeKind } },
-      );
-      const targetLabel =
-        standeeKind === 'revisit'
-          ? 'Quick Revisit'
-          : standeeKind === 'connect'
-            ? 'QuickConnect card'
-            : standeeKind === 'menu'
-              ? 'catalogue'
-              : 'review page';
-      setStandeeMsg(`Linked ${result.code} — scans now route to your ${targetLabel}`);
-      setStandeeCode('');
-      const qrs = await api<
-        { code: string; claimUrl: string; targetUrl: string | null; isMerchantDigital: boolean }[]
-      >(`/api/locations/${selected.id}/qr-codes`);
-      setLocationQrs(qrs);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not link standee');
+      setLocationQrs(await api<LocationQr[]>(`/api/locations/${locationId}/qr-codes`));
+    } catch {
+      setError('The standee was linked, but the list couldn’t refresh.');
     }
   }
 
-  const review = snapshot?.review;
-  const menu = snapshot?.menu;
-  const connect = snapshot?.connect;
-  const merchantDigital = locationQrs.find((row) => row.isMerchantDigital);
+  const { review, menu, connect } = snapshot ?? {};
+  const cards = [
+    review && { title: 'QuickReview', subtitle: 'Star ratings and Google reviews', publicUrl: review.publicUrl, publicPath: review.publicPath, manageHref: '/app/quickreview', manageLabel: 'Reviews and inbox', ...gate('QuickReview', review.reviewAccess) },
+    menu && { title: 'QuickPick', subtitle: 'Catalogue and Quick Revisit', publicUrl: menu.publicUrl, publicPath: menu.publicPath, manageHref: '/app/quickcommerce', manageLabel: 'Edit catalogue', ...gate('QuickPick', menu.menuAccess) },
+    connect && { title: 'QuickConnect', subtitle: 'Digital business card', publicUrl: connect.publicUrl, publicPath: connect.publicPath, manageHref: '/app/quickconnect', manageLabel: 'Edit card', ...gate('QuickConnect', connect.connectAccess) },
+  ].filter((card) => !!card);
+  const activation = locationQrs.find((row) => row.isMerchantDigital);
+  const canPrint = Boolean(activation) || cards.some((card) => card.unlocked);
+  const retry = () => setAttempt((n) => n + 1);
+  const print = () => window.print();
+  const sheetProps = (name: 'link' | 'activation') => ({ open: sheet === name, onClose: () => setSheet(null) });
 
   return (
     <div>
       <PageHeader
-        breadcrumb="This location / QR codes & standees"
-        title="QR codes & standees"
-        description={
-          selected
-            ? `Print-ready codes for ${selected.name}. Link a physical standee to any of them.`
-            : 'All public QR codes for your selected location in one place.'
-        }
-        actions={
-          selected ? (
-            <Button variant="secondary" size="sm" type="button" onClick={() => window.print()}>
-              Download all (PDF)
-            </Button>
-          ) : undefined
-        }
+        title={TITLE}
+        mobileTitle={TITLE}
+        description={selected ? `Print-ready codes for ${selected.name}` : 'All public QR codes for your location in one place'}
+        actions={snapshot && (
+          <div className="flex flex-wrap gap-2 print:hidden">
+            <Link to="/app/marketplace" className="ui-btn"><Store size={16} aria-hidden />Order standees</Link>
+            {canPrint && <Button onClick={print}><Printer aria-hidden />Print or save as PDF</Button>}
+          </div>
+        )}
+        mobileActions={canPrint && (
+          <IconButton variant="ghost" aria-label="Print all or save as PDF" onClick={print}><Printer aria-hidden /></IconButton>
+        )}
       />
 
-      {!selected ? (
-        <div className="mt-8 rounded-2xl border border-dashed border-line bg-white p-8 text-center">
-          <p className="font-semibold">Select a location</p>
-          <p className="mt-1 text-sm text-muted">Use the location switcher above, or add a shop to get started.</p>
-          <Link
-            to="/app/businesses"
-            className="mt-4 inline-flex rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark"
-          >
-            Add business
-          </Link>
-        </div>
-      ) : null}
-
-      {error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
-
-      {selected && snapshot ? (
-        <>
-          <div className="mt-8 grid gap-4 [grid-template-columns:repeat(auto-fit,minmax(280px,1fr))]">
-            {review ? (
-              <QRCard
-                title="QuickReview"
-                subtitle="Star ratings & Google reviews"
-                publicUrl={review.publicUrl}
-                publicPath={review.publicPath}
-                unlocked={isProductAccessLive(review.reviewAccess)}
-                manageHref="/app/quickreview"
-                manageLabel="Reviews & inbox"
-              />
-            ) : null}
-            {menu ? (
-              <QRCard
-                title="QuickCommerce"
-                subtitle="Catalogue + Quick Revisit"
-                publicUrl={menu.publicUrl}
-                publicPath={menu.publicPath}
-                unlocked={isProductAccessLive(menu.menuAccess)}
-                manageHref="/app/quickcommerce"
-                manageLabel="Edit catalogue"
-              />
-            ) : null}
-            {connect ? (
-              <QRCard
-                title="QuickConnect"
-                subtitle="Digital business card"
-                publicUrl={connect.publicUrl}
-                publicPath={connect.publicPath}
-                unlocked={isProductAccessLive(connect.connectAccess)}
-                manageHref="/app/quickconnect"
-                manageLabel="Edit card"
-              />
-            ) : null}
-          </div>
-
-          {merchantDigital ? (
-            <div className="mt-8 rounded-2xl border border-line bg-white p-5">
-              <p className="font-bold">Your QuickReview QR</p>
-              <p className="mt-1 text-sm text-muted">
-                Created when you activated QuickReview. Scans go to your review page via{' '}
-                <span className="font-mono text-xs">/q/{merchantDigital.code}</span>.
-              </p>
-              <div className="mt-4 flex flex-wrap items-start gap-4">
-                <QrCodePreview
-                  value={merchantDigital.targetUrl ?? merchantDigital.claimUrl}
-                  size={120}
-                  label={`QR ${merchantDigital.code}`}
-                  appearance={qrAppearance}
-                />
-                <div className="min-w-0 text-sm">
-                  <p className="font-mono font-semibold">{merchantDigital.code}</p>
-                  <p className="mt-1 break-all text-muted">{merchantDigital.claimUrl}</p>
-                </div>
+      <div className="flex flex-col gap-3 md:mt-6 md:gap-6">
+        {!selected ? (
+          loading ? <StateFrame><LoadingState label="Loading QR codes" /></StateFrame> : (
+            <EmptyState
+              icon={<MapPin />}
+              title="Select a location"
+              description="Use the business switcher, or add a shop to get started."
+              action={<Link to="/app/businesses" className="ui-btn ui-btn-primary">Add business</Link>}
+            />
+          )
+        ) : !snapshot ? (
+          <StateFrame>
+            {error ? <ErrorState title="QR codes didn’t load" description={error} onRetry={retry} /> : <LoadingState label="Loading QR codes" />}
+          </StateFrame>
+        ) : (
+          <>
+            {error && (
+              <Alert variant="error" className="print:hidden">
+                <span className="flex flex-wrap items-center justify-between gap-x-3">
+                  {error}
+                  <button type="button" className="cursor-pointer font-semibold underline" onClick={retry}>Try again</button>
+                </span>
+              </Alert>
+            )}
+            {cards.length > 0 && (
+              <div className="grid gap-3 md:grid-cols-[repeat(auto-fit,minmax(min(300px,100%),1fr))] md:gap-4 print:grid-cols-2">
+                {cards.map((card) => <QRCard key={card.title} {...card} />)}
               </div>
-            </div>
-          ) : null}
-
-          <div className="mt-8 rounded-2xl border border-line bg-white p-5">
-            <p className="font-bold">Link physical standee</p>
-            <p className="mt-1 text-sm text-muted">
-              Enter the code printed on your standee or NFC card. We&apos;ll route scans to the page you choose below.
-            </p>
-            <div className="mt-4 flex flex-wrap gap-2">
-              <input
-                className="min-w-[8rem] flex-1 rounded-xl border border-line px-3 py-2 font-mono text-sm uppercase"
-                value={standeeCode}
-                onChange={(e) => setStandeeCode(e.target.value)}
-                placeholder="AB12CD34"
-              />
-              <select
-                className="rounded-xl border border-line px-2 py-2 text-sm"
-                value={standeeKind}
-                onChange={(e) => setStandeeKind(e.target.value as 'review' | 'menu' | 'revisit' | 'connect')}
-              >
-                <option value="review">Review page</option>
-                <option value="menu">Catalogue + Quick Revisit</option>
-                <option value="revisit">Quick Revisit only</option>
-                <option value="connect">Business card</option>
-              </select>
-              <Button type="button" variant="dark" size="sm" onClick={() => void claimStandee()}>
-                Link standee
-              </Button>
-            </div>
-            {standeeMsg ? <p className="mt-2 text-xs text-brand-dark">{standeeMsg}</p> : null}
-          </div>
-
-          <Link
-            to="/app/marketplace"
-            className="mt-6 flex items-center justify-between gap-3 rounded-2xl border border-line bg-white p-5 hover:border-brand/30"
-          >
-            <div>
-              <p className="font-semibold text-ink">Need printed standees or NFC cards?</p>
-              <p className="mt-0.5 text-sm text-muted">Order hardware from the Marketplace →</p>
-            </div>
-            <span className="text-brand" aria-hidden>→</span>
-          </Link>
-        </>
-      ) : null}
+            )}
+            {mobile ? (
+              <>
+                <Panel flush className="print:hidden">
+                  <ul role="list" className="ui-list">
+                    <ListRow leading={<RowIcon><LinkIcon /></RowIcon>} title="Link a physical standee" subtitle="Type the code printed on it" onClick={() => setSheet('link')} />
+                    {activation && <ListRow leading={<RowIcon><QrCode /></RowIcon>} title="Activation QR" subtitle={activation.code} onClick={() => setSheet('activation')} />}
+                    <ListRow leading={<RowIcon><Store /></RowIcon>} title="Order standees and NFC cards" to="/app/marketplace" />
+                  </ul>
+                </Panel>
+                <LinkStandeeForm locationId={selected.id} onLinked={refreshQrs} sheet={sheetProps('link')} />
+                {activation && <ActivationQr qr={activation} appearance={qrAppearance} sheet={sheetProps('activation')} />}
+              </>
+            ) : (
+              <div className="flex flex-wrap items-start gap-6">
+                <LinkStandeeForm locationId={selected.id} onLinked={refreshQrs} />
+                {activation && <ActivationQr qr={activation} appearance={qrAppearance} />}
+              </div>
+            )}
+          </>
+        )}
+      </div>
     </div>
   );
 }

@@ -20,7 +20,7 @@ export type QrProductCardProps = {
   unlockTo?: string;
 };
 
-function downloadQrSvg(container: HTMLElement | null, filename: string) {
+export function downloadQrSvg(container: HTMLElement | null, filename: string) {
   const svg = container?.querySelector('svg');
   if (!svg) return;
   const blob = new Blob([new XMLSerializer().serializeToString(svg)], { type: 'image/svg+xml' });
@@ -51,8 +51,8 @@ export function QrProductCard({
   const safeFilename = title.toLowerCase().replace(/\s+/g, '-');
 
   const defaultUnlock =
-    title.toLowerCase().includes('commerce')
-      ? 'Select a plan to unlock QR and Commerce link'
+    title.includes('QuickPick')
+      ? 'Select a plan to unlock QR and QuickPick link'
       : title.toLowerCase().includes('connect')
         ? 'Select a plan to unlock QR and Connect link'
         : 'Select a plan to unlock QR and Review link';

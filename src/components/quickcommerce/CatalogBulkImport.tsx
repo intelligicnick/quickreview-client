@@ -1,60 +1,49 @@
 import { useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { api } from '../../lib/api';
-import {
-  downloadBulkImportSample,
-  parseBulkImportFile,
-  runBulkImport,
-  type BulkImportResult,
-} from '../../lib/catalog-bulk-import';
+import { countLabel } from '../../lib/catalog-copy';
+import type { BulkImportResult } from '../../lib/catalog-bulk-import';
+import type { Hub } from '../../pages/QuickMenuPage';
+import { Alert, Button, Panel } from '../ui';
 
-type Props = {
-  locationId: string;
-  priceVariantScope: 'category' | 'product';
-  categories: { id: string; name: string; priceVariants?: { id: string; name: string }[] }[];
-  itemLabelPlural: string;
-  onComplete: () => Promise<void>;
-  onError: (message: string | null) => void;
-  onMessage: (message: string) => void;
-};
-
-export function CatalogBulkImport({
-  locationId,
-  priceVariantScope,
-  categories,
-  itemLabelPlural,
-  onComplete,
-  onError,
-  onMessage,
-}: Props) {
+export function CatalogBulkImport({ hub, refresh }: { hub: Hub; refresh: (message?: string) => Promise<void> }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const [lastResult, setLastResult] = useState<BulkImportResult | null>(null);
+  const [downloading, setDownloading] = useState(false);
+  const [result, setResult] = useState<BulkImportResult | null>(null);
+  const [error, setError] = useState('');
+  const { copy } = hub;
+  const nouns = copy.itemLabelPlural.toLowerCase();
+  const plural = copy.categoryLabelPlural.toLowerCase();
+
+  async function downloadSample() {
+    setDownloading(true);
+    setError('');
+    try {
+      const { downloadBulkImportSample } = await import('../../lib/catalog-bulk-import');
+      downloadBulkImportSample();
+    } catch {
+      setError('Could not download the sample. Check your connection and retry.');
+    } finally {
+      setDownloading(false);
+    }
+  }
 
   async function handleFile(file: File) {
     setBusy(true);
-    setLastResult(null);
-    onError(null);
+    setResult(null);
+    setError('');
     try {
+      const { parseBulkImportFile, runBulkImport } = await import('../../lib/catalog-bulk-import');
       const rows = await parseBulkImportFile(file);
       if (!rows.length) {
-        onError('No product rows found. Use the sample file columns.');
+        setError('No rows found. Use the columns from the sample file.');
         return;
       }
-      const result = await runBulkImport(locationId, priceVariantScope, categories, rows, api);
-      setLastResult(result);
-      await onComplete();
-      const parts = [
-        `${result.itemsCreated} ${itemLabelPlural.toLowerCase()} imported`,
-        result.categoriesCreated ? `${result.categoriesCreated} categories created` : null,
-        result.rowsSkipped ? `${result.rowsSkipped} rows skipped` : null,
-      ].filter(Boolean);
-      onMessage(parts.join(' · '));
-      if (result.errors.length) {
-        onError(result.errors.slice(0, 5).join(' '));
-      }
+      setResult(await runBulkImport(hub.locationId, hub.priceVariantScope, hub.categories, rows, api));
+      await refresh();
     } catch {
-      onError('Could not read file. Use .xlsx or .csv from the sample.');
+      setError('Could not read file. Use an .xlsx or .csv file based on the sample.');
     } finally {
       setBusy(false);
       if (inputRef.current) inputRef.current.value = '';
@@ -62,49 +51,34 @@ export function CatalogBulkImport({
   }
 
   return (
-    <div className="mt-6 rounded-2xl border border-dashed border-line bg-paper px-5 py-8">
-      <p className="text-center font-semibold">Import bulk</p>
-      <p className="mt-2 text-center text-sm text-muted">
-        Download the sample Excel, fill in your {itemLabelPlural.toLowerCase()}, then upload. Categories are
-        created automatically when missing.
-      </p>
-      <div className="mt-6 flex flex-wrap items-center justify-center gap-3">
-        <button
-          type="button"
-          onClick={() => downloadBulkImportSample()}
-          className="inline-flex items-center gap-2 rounded-xl border border-line bg-white px-4 py-2.5 text-sm font-semibold hover:bg-paper"
-        >
-          <Download className="h-4 w-4" />
-          Download sample Excel
-        </button>
-        <button
-          type="button"
-          disabled={busy}
-          onClick={() => inputRef.current?.click()}
-          className="inline-flex items-center gap-2 rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white disabled:opacity-60"
-        >
-          <Upload className="h-4 w-4" />
-          {busy ? 'Importing…' : 'Upload file'}
-        </button>
-        <input
-          ref={inputRef}
-          type="file"
-          accept=".xlsx,.xls,.csv"
-          className="hidden"
-          onChange={(e) => {
-            const file = e.target.files?.[0];
-            if (file) void handleFile(file);
-          }}
-        />
-      </div>
-      <p className="mt-4 text-center text-xs text-muted">
-        Columns: category, product_name, description, variant_name (optional), price_inr, available (yes/no)
-      </p>
-      {lastResult && lastResult.errors.length > 5 ? (
-        <p className="mt-2 text-center text-xs text-amber-700">
-          +{lastResult.errors.length - 5} more issues — fix those rows and import again.
-        </p>
-      ) : null}
+    <div className="flex w-full max-w-2xl flex-col gap-4">
+      <Panel title={`Import ${nouns} from a spreadsheet`} subtitle={`Download the sample, fill in your ${nouns}, then upload it. Missing ${plural} are created for you.`}>
+        <div className="flex flex-col gap-4">
+          <p className="rounded-lg bg-paper p-3 text-[13px]/[19px] text-body [overflow-wrap:anywhere]">
+            Columns: category, item_name, description, variant_name (optional), price_inr, available (yes/no)
+          </p>
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Button variant="secondary" loading={downloading} onClick={() => void downloadSample()}>
+              {!downloading && <Download aria-hidden />}{downloading ? 'Preparing sample…' : 'Download sample Excel'}
+            </Button>
+            <Button loading={busy} onClick={() => inputRef.current?.click()}>{!busy && <Upload aria-hidden />}{busy ? 'Importing…' : 'Upload file'}</Button>
+            <input ref={inputRef} type="file" accept=".xlsx,.xls,.csv" className="hidden" aria-label="Choose import file"
+              onChange={(e) => { const file = e.target.files?.[0]; if (file) void handleFile(file); }} />
+          </div>
+        </div>
+      </Panel>
+      {error && <Alert variant="error">{error}</Alert>}
+      {result && (
+        <Alert variant={result.errors.length ? 'warning' : 'success'}>
+          {[
+            `${countLabel(result.itemsCreated, copy.itemLabel, copy.itemLabelPlural)} imported`,
+            result.categoriesCreated ? `${countLabel(result.categoriesCreated, copy.categoryLabel, copy.categoryLabelPlural)} created` : null,
+            result.rowsSkipped ? `${countLabel(result.rowsSkipped, 'row', 'rows')} skipped` : null,
+          ].filter(Boolean).join(', ')}.
+          {result.errors.length > 0 && <ul className="mt-1 list-disc pl-4">{result.errors.slice(0, 5).map((e, i) => <li key={i}>{e}</li>)}</ul>}
+          {result.errors.length > 5 && <p className="mt-1">And {result.errors.length - 5} more issues. Fix those rows and import again.</p>}
+        </Alert>
+      )}
     </div>
   );
 }

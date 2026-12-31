@@ -1,310 +1,100 @@
-import { useState } from 'react';
-import { ChevronDown, GripVertical, Pencil } from 'lucide-react';
-import { MenuItemImageCarousel, type MenuImagePlaceholder } from '../menu/MenuItemImageCarousel';
-import { formatInr, type MenuItemVariantRow } from '../../lib/menu-pricing';
-import { MenuItemDescription } from '../menu/MenuItemDescription';
-import type { CatalogGuestLayout } from '../../lib/catalog-guest-layout';
+import { ArrowUpDown, Pencil, Star, Trash2 } from 'lucide-react';
+import type { Hub, MenuCategory, MenuItem } from '../../pages/QuickMenuPage';
+import { cn } from '../../lib/cn';
+import { formatMenuItemPrice, formatMenuItemPriceDetail, itemPriceVariants } from '../../lib/menu-pricing';
 import { dragIdFromDataTransfer } from '../../lib/reorder';
+import { IconButton } from '../ui';
 import { CatalogActionMenu } from './CatalogActionMenu';
 import { ToggleSwitch } from './ToggleSwitch';
+import { plainMenuDescription } from '../../lib/menu-description';
+import { itemPhoto, rowIcon, Thumb } from './catalog-ui';
 
 type Props = {
-  itemId?: string;
-  onReorder?: (fromId: string, toId: string) => void;
-  dragOver?: boolean;
-  onDragOverChange?: (over: boolean) => void;
-  name: string;
-  description: string | null;
-  priceLabel: string;
-  variantRows?: MenuItemVariantRow[];
-  imageUrls?: string[];
-  imageUrl?: string | null;
-  imagePlaceholder: MenuImagePlaceholder;
-  showVegBadge: boolean;
-  isNonVeg: boolean;
-  isAvailable: boolean;
-  onToggleAvailable: (next: boolean) => void;
+  hub: Hub;
+  category: MenuCategory;
+  item: MenuItem;
+  mobile: boolean;
+  selected: boolean;
+  selecting: boolean;
+  position?: number;
+  tint: number;
+  onSelect: () => void;
   onEdit: () => void;
-  onRemove: () => void;
-  isFeatured?: boolean;
-  onToggleFeatured?: (next: boolean) => void;
-  layout?: CatalogGuestLayout;
+  onMove: (id: string, target?: number) => void;
+  onDelete: () => void;
+  onAvailable: () => void;
+  onFeature: () => void;
 };
 
-export function CatalogItemCard({
-  itemId,
-  onReorder,
-  dragOver = false,
-  onDragOverChange,
-  name,
-  description,
-  priceLabel,
-  variantRows = [],
-  imageUrls,
-  imageUrl,
-  imagePlaceholder,
-  showVegBadge,
-  isNonVeg,
-  isAvailable,
-  onToggleAvailable,
-  onEdit,
-  onRemove,
-  isFeatured = false,
-  onToggleFeatured,
-  layout = 'list',
-}: Props) {
-  const [expanded, setExpanded] = useState(false);
-  const canExpand = variantRows.length > 1;
-  const reorderable = Boolean(itemId && onReorder);
-  const tile = layout === 'tile';
-
-  const actions = (
-    <div className={`flex shrink-0 gap-1 ${tile ? 'w-full justify-between' : 'flex-col items-end justify-between gap-2 sm:flex-row sm:items-center'}`}>
-      <ToggleSwitch
-        checked={isAvailable}
-        onChange={onToggleAvailable}
-        label={isAvailable ? 'Showing' : 'Hidden'}
-      />
-      <div className="flex items-center gap-1">
-        <button
-          type="button"
-          onClick={onEdit}
-          className="inline-flex min-h-9 items-center gap-1.5 rounded-xl border border-line px-3 text-xs font-semibold text-ink hover:border-brand/40"
-        >
-          <Pencil className="h-3.5 w-3.5" aria-hidden />
-          Edit
-        </button>
-        <CatalogActionMenu
-          ariaLabel={`Actions for ${name}`}
-          actions={[
-            ...(onToggleFeatured
-              ? [
-                  isFeatured
-                    ? {
-                        label: 'Remove from offers',
-                        onClick: () => onToggleFeatured(false),
-                      }
-                    : {
-                        label: 'Add to offers',
-                        onClick: () => onToggleFeatured(true),
-                      },
-                ]
-              : []),
-            isAvailable
-              ? {
-                  label: 'Mark out of stock',
-                  onClick: () => onToggleAvailable(false),
-                }
-              : {
-                  label: 'Mark in stock',
-                  onClick: () => onToggleAvailable(true),
-                },
-            {
-              label: 'Delete',
-              danger: true,
-              onClick: () => {
-                if (window.confirm(`Delete "${name}"?`)) onRemove();
-              },
-            },
-          ]}
-        />
-      </div>
-    </div>
+const tints = ['bg-blue-50 text-brand-dark', 'bg-green-50 text-green-700', 'bg-amber-50 text-amber-800', 'bg-(--color-tile-purple) text-(--color-tile-purple-text)'];
+export function CatalogItemCard({ hub, category, item, mobile, selected, selecting, position, tint, onSelect, onEdit, onMove, onAvailable, onDelete, onFeature }: Props) {
+  const { canManage, copy } = hub;
+  const variants = itemPriceVariants(item, category.priceVariants, hub.priceVariantScope === 'category');
+  const price = formatMenuItemPrice(item);
+  const feature = copy.tabs.find((t) => t.id === 'featured' && t.enabled);
+  const draggable = canManage && position != null;
+  const status = item.isAvailable ? 'Active' : 'Unavailable';
+  const checkbox = canManage && <input type="checkbox" checked={selected} onChange={onSelect} aria-label={`Select ${item.name}`} className="size-5 shrink-0 accent-brand md:size-4" />;
+  const toggle = <ToggleSwitch checked={item.isAvailable} label={`Available: ${item.name}`} text={mobile ? undefined : status} disabled={!canManage} onChange={onAvailable} />;
+  const menu = canManage && (
+    <CatalogActionMenu className={rowIcon} ariaLabel={`More actions for ${item.name}`} title={item.name} actions={[
+      ...(mobile ? [{ label: 'Edit details & prices', icon: <Pencil aria-hidden />, onClick: onEdit }] : []),
+      ...(feature ? [{ label: `${item.isFeatured ? 'Remove from' : 'Add to'} ${feature.label.toLowerCase()}`, icon: <Star aria-hidden />, onClick: onFeature }] : []),
+      { label: `Move within ${copy.categoryLabel.toLowerCase()}`, icon: <ArrowUpDown aria-hidden />, disabled: category.itemCount < 2, onClick: () => onMove(item.id) },
+      { label: `Delete ${copy.itemLabel.toLowerCase()}`, icon: <Trash2 aria-hidden />, danger: true, onClick: onDelete },
+    ]} />
   );
 
-  if (tile) {
+  if (mobile) {
     return (
-      <div
-        className={`flex h-full flex-col rounded-2xl border border-line bg-white shadow-sm ${
-          dragOver && reorderable ? 'ring-2 ring-brand/30' : ''
-        }`}
-        onDragOver={
-          reorderable
-            ? (e) => {
-                e.preventDefault();
-                onDragOverChange?.(true);
-              }
-            : undefined
-        }
-        onDragLeave={() => onDragOverChange?.(false)}
-        onDrop={
-          reorderable
-            ? (e) => {
-                e.preventDefault();
-                onDragOverChange?.(false);
-                const fromId = dragIdFromDataTransfer(e.dataTransfer);
-                if (fromId && itemId && fromId !== itemId) onReorder!(fromId, itemId);
-              }
-            : undefined
-        }
-      >
-        <div className="flex items-center gap-1 border-b border-line px-2 py-1">
-          {reorderable ? (
-            <button
-              type="button"
-              draggable
-              aria-label={`Drag to reorder ${name}`}
-              className="cursor-grab touch-none text-muted/50 active:cursor-grabbing"
-              onDragStart={(e) => {
-                e.dataTransfer.setData('text/plain', itemId!);
-                e.dataTransfer.effectAllowed = 'move';
-              }}
-            >
-              <GripVertical className="h-4 w-4" aria-hidden />
-            </button>
-          ) : null}
-          <p className="min-w-0 flex-1 truncate text-sm font-semibold">{name}</p>
-        </div>
-        <div className="aspect-square w-full border-b border-line bg-surface-2">
-          <MenuItemImageCarousel
-            imageUrls={imageUrls}
-            imageUrl={imageUrl}
-            alt={name}
-            placeholder={imagePlaceholder}
-            size="tile"
-          />
-        </div>
-        <div className="flex flex-1 flex-col gap-2 p-3">
-          <MenuItemDescription
-            text={description}
-            className="text-xs leading-snug text-muted"
-            lineClamp={2}
-          />
-          <p className="text-sm font-bold tabular-nums text-ink">{priceLabel}</p>
-          {actions}
-        </div>
-        {expanded && canExpand ? (
-          <ul className="space-y-1.5 border-t border-line bg-paper/60 px-4 py-3">
-            {variantRows.map((row) => (
-              <li
-                key={`${row.name}-${row.priceInr}`}
-                className="flex items-center justify-between gap-3 text-sm"
-              >
-                <span className="font-medium text-ink">{row.name}</span>
-                <span className="shrink-0 font-bold tabular-nums text-ink">{formatInr(row.priceInr)}</span>
-              </li>
-            ))}
-          </ul>
-        ) : null}
-      </div>
+      <li className={cn('flex min-h-16 items-center gap-1 py-2 pl-3', canManage ? 'pr-1' : 'pr-3', selected && 'bg-blue-50')}>
+        {selecting && <label className="-ml-2 grid size-11 shrink-0 place-items-center">{checkbox}</label>}
+        <button type="button" disabled={!canManage} onClick={selecting ? onSelect : onEdit} className="flex min-w-0 flex-1 items-center gap-3 text-left">
+          <Thumb src={itemPhoto(item)} />
+          <span className="min-w-0 flex-1">
+            <span className="block truncate text-[15px]/[22px] font-semibold text-ink">{item.name}</span>
+            <span className="block truncate text-[13px]/[19px] text-muted tabular-nums">{item.isAvailable ? '' : 'Unavailable · '}{price} · {category.name}</span>
+          </span>
+        </button>
+        {!selecting && <>{toggle}{menu}</>}
+      </li>
     );
   }
 
+  const caption = copy.showVegBadge ? (item.isNonVeg ? 'Non-veg' : 'Veg') : plainMenuDescription(item.description);
   return (
-    <div
-      className={`rounded-2xl border border-line bg-white shadow-sm transition-shadow ${
-        expanded && canExpand ? 'ring-1 ring-brand/20' : ''
-      } ${dragOver && reorderable ? 'ring-2 ring-brand/30' : ''}`}
-      onDragOver={
-        reorderable
-          ? (e) => {
-              e.preventDefault();
-              onDragOverChange?.(true);
-            }
-          : undefined
-      }
-      onDragLeave={() => onDragOverChange?.(false)}
-      onDrop={
-        reorderable
-          ? (e) => {
-              e.preventDefault();
-              onDragOverChange?.(false);
-              const fromId = dragIdFromDataTransfer(e.dataTransfer);
-              if (fromId && itemId && fromId !== itemId) onReorder!(fromId, itemId);
-            }
-          : undefined
-      }
-    >
-      <div className="flex items-stretch gap-3 p-3">
-        {reorderable ? (
-          <button
-            type="button"
-            draggable
-            aria-label={`Drag to reorder ${name}`}
-            className="flex cursor-grab touch-none items-center text-muted/50 active:cursor-grabbing"
-            onDragStart={(e) => {
-              e.dataTransfer.setData('text/plain', itemId!);
-              e.dataTransfer.effectAllowed = 'move';
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <GripVertical className="h-5 w-5" aria-hidden />
-          </button>
-        ) : (
-          <div className="flex items-center text-muted/50" aria-hidden>
-            <GripVertical className="h-5 w-5" />
+    <tr className={cn(selected && 'bg-blue-50')}
+      onDragOver={(e) => { if (draggable) e.preventDefault(); }}
+      onDrop={(e) => {
+        e.preventDefault();
+        const from = dragIdFromDataTransfer(e.dataTransfer);
+        if (draggable && from && from !== item.id) onMove(from, position);
+      }}>
+      {canManage && <td className="w-10">{checkbox}</td>}
+      <td className="w-full max-w-0">
+        <div className={cn('flex min-w-0 items-center gap-3', draggable && 'cursor-grab')} draggable={draggable} onDragStart={(e) => e.dataTransfer.setData('text/plain', item.id)}>
+          <Thumb src={itemPhoto(item)} />
+          <div className="min-w-0">
+            {canManage
+              ? <button type="button" onClick={onEdit} title={item.name} className="block max-w-full truncate text-left font-semibold text-ink hover:text-brand-dark">{item.name}</button>
+              : <p className="truncate font-semibold text-ink" title={item.name}>{item.name}</p>}
+            {caption && <p className="truncate text-xs/4 text-muted">{caption}</p>}
           </div>
-        )}
-        <button
-          type="button"
-          disabled={!canExpand}
-          onClick={() => canExpand && setExpanded((value) => !value)}
-          className={`flex min-w-0 flex-1 items-stretch gap-3 text-left ${
-            canExpand ? 'cursor-pointer rounded-xl hover:bg-paper/80' : 'cursor-default'
-          }`}
-          aria-expanded={canExpand ? expanded : undefined}
-        >
-          <MenuItemImageCarousel
-            imageUrls={imageUrls}
-            imageUrl={imageUrl}
-            alt={name}
-            placeholder={imagePlaceholder}
-            size="md"
-          />
-          <div className="min-w-0 flex-1 py-0.5">
-            <div className="flex items-start gap-2">
-              {showVegBadge ? (
-                <span
-                  className={`mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full ${
-                    isNonVeg ? 'bg-red-500' : 'bg-emerald-500'
-                  }`}
-                  title={isNonVeg ? 'Non-veg' : 'Veg'}
-                  aria-hidden
-                />
-              ) : (
-                <span
-                  className="mt-1.5 inline-block h-2 w-2 shrink-0 rounded-full bg-emerald-500"
-                  title="Available"
-                  aria-hidden
-                />
-              )}
-              <div className="min-w-0 flex-1">
-                <div className="flex items-start gap-1">
-                  <p className="font-semibold leading-snug text-ink">{name}</p>
-                  {canExpand ? (
-                    <ChevronDown
-                      className={`mt-0.5 h-4 w-4 shrink-0 text-muted transition-transform ${
-                        expanded ? 'rotate-180' : ''
-                      }`}
-                      aria-hidden
-                    />
-                  ) : null}
-                </div>
-                <MenuItemDescription
-                  text={description}
-                  className="mt-0.5 text-xs leading-snug text-muted"
-                  lineClamp={2}
-                />
-                <p className="mt-1 text-sm font-bold tabular-nums text-ink">{priceLabel}</p>
-              </div>
-            </div>
+        </div>
+      </td>
+      <td>
+        <span title={category.name} className={cn('block w-fit max-w-[120px] truncate rounded-md px-2 text-xs/6 font-semibold', tints[tint % tints.length])}>{category.name}</span>
+      </td>
+      <td className="text-right whitespace-nowrap" title={formatMenuItemPriceDetail(item, variants)}>{price}</td>
+      <td className="w-[132px]">{toggle}</td>
+      {canManage && (
+        <td>
+          <div className="flex justify-end gap-1.5">
+            <IconButton className={rowIcon} aria-label={`Edit ${item.name}`} onClick={onEdit}><Pencil aria-hidden /></IconButton>
+            {menu}
           </div>
-        </button>
-        {actions}
-      </div>
-      {expanded && canExpand ? (
-        <ul className="space-y-1.5 border-t border-line bg-paper/60 px-4 py-3">
-          {variantRows.map((row) => (
-            <li
-              key={`${row.name}-${row.priceInr}`}
-              className="flex items-center justify-between gap-3 text-sm"
-            >
-              <span className="font-medium text-ink">{row.name}</span>
-              <span className="shrink-0 font-bold tabular-nums text-ink">{formatInr(row.priceInr)}</span>
-            </li>
-          ))}
-        </ul>
-      ) : null}
-    </div>
+        </td>
+      )}
+    </tr>
   );
 }

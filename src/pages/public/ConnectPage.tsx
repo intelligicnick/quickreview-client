@@ -1,7 +1,6 @@
 import { useEffect, useState, type FormEvent } from 'react';
 import { useParams } from 'react-router-dom';
-import { X } from 'lucide-react';
-import { ConnectCardShell } from '../../components/connect/ConnectCardShell';
+import { ConnectCardShell, type ConnectCardLink, type ConnectCardProfile } from '../../components/connect/ConnectCardShell';
 import { api, ApiError } from '../../lib/api';
 import {
   GuestPlanBlocked,
@@ -10,40 +9,35 @@ import {
 } from '../../components/GuestPlanBlocked';
 import { downloadConnectVCard } from '../../lib/vcard';
 import { BrandMark } from '../../components/BrandMark';
+import { Alert, Button, ConfirmDialog, Dialog, ErrorState, Field, LoadingState } from '../../components/ui';
 
-type PublicCard = {
-  slug: string;
-  displayName: string;
-  designation: string | null;
-  companyName: string | null;
-  bio: string | null;
-  phone: string | null;
-  whatsappPhone: string | null;
-  email: string | null;
-  coverImageUrl: string | null;
-  profileImageUrl: string | null;
-  links: Array<{ id: string; type: string; label: string; url: string }>;
-};
+type PublicCard = ConnectCardProfile & { slug: string; links: ConnectCardLink[] };
+
+const EMPTY_FORM = { name: '', phone: '', email: '', note: '' };
 
 export function ConnectPage() {
   const { slug = '' } = useParams();
   const [card, setCard] = useState<PublicCard | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [planBlock, setPlanBlock] = useState<GuestPlanBlockReason | null>(null);
   const [leadOpen, setLeadOpen] = useState(false);
   const [leadSent, setLeadSent] = useState(false);
+  const [leadError, setLeadError] = useState<string | null>(null);
+  const [confirmClose, setConfirmClose] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ name: '', phone: '', email: '', note: '' });
+  const [form, setForm] = useState(EMPTY_FORM);
+  const dirty = Object.values(form).some((value) => value.trim());
 
   useEffect(() => {
     let cancelled = false;
+    setError(null);
     void (async () => {
       try {
         const data = await api<PublicCard>(`/api/public/c/${encodeURIComponent(slug)}`, { auth: false });
         if (!cancelled) {
           setCard(data);
           setPlanBlock(null);
-          setError(null);
         }
       } catch (err) {
         if (!cancelled) {
@@ -55,138 +49,108 @@ export function ConnectPage() {
     return () => {
       cancelled = true;
     };
-  }, [slug]);
+  }, [slug, attempt]);
 
   async function submitLead(event: FormEvent) {
     event.preventDefault();
     setBusy(true);
-    setError(null);
+    setLeadError(null);
     try {
       await api(`/api/public/c/${encodeURIComponent(slug)}/leads`, {
         method: 'POST',
         auth: false,
-        body: form,
+        // The API rejects an empty string for the optional email.
+        body: { ...form, email: form.email.trim() || undefined },
       });
       setLeadSent(true);
-      setForm({ name: '', phone: '', email: '', note: '' });
+      setForm(EMPTY_FORM);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not send — try again');
+      setLeadError(err instanceof ApiError ? err.message : 'Could not send. Try again.');
     } finally {
       setBusy(false);
     }
   }
 
   if (planBlock) {
-    return <GuestPlanBlocked reason={planBlock} detail={error} />;
-  }
-
-  if (!card && !error) {
-    return (
-      <div className="flex min-h-dvh items-center justify-center bg-slate-50 text-sm text-muted">Loading…</div>
-    );
+    return <div className="merchant-theme"><GuestPlanBlocked reason={planBlock} detail={error} /></div>;
   }
 
   if (!card) {
     return (
-      <div className="flex min-h-dvh flex-col items-center justify-center bg-slate-50 px-4 text-center">
-        <BrandMark className="h-8" />
-        <p className="mt-6 text-sm text-red-700">{error}</p>
-      </div>
+      <main id="main-content" tabIndex={-1} className="merchant-theme flex min-h-dvh flex-col items-center justify-center gap-4 bg-paper px-4">
+        {error ? (
+          <>
+            <BrandMark />
+            <div className="w-full max-w-sm rounded-xl border border-line bg-white">
+              <ErrorState title="This card isn’t available" description={error} onRetry={() => setAttempt((n) => n + 1)} />
+            </div>
+          </>
+        ) : (
+          <div className="w-full max-w-sm"><LoadingState label="Loading card" /></div>
+        )}
+      </main>
     );
   }
 
-  const profile = {
-    displayName: card.displayName,
-    designation: card.designation,
-    companyName: card.companyName,
-    bio: card.bio,
-    phone: card.phone,
-    whatsappPhone: card.whatsappPhone,
-    email: card.email,
-    coverImageUrl: card.coverImageUrl,
-    profileImageUrl: card.profileImageUrl,
-  };
+  const set = (key: keyof typeof EMPTY_FORM) => (e: { target: { value: string } }) =>
+    setForm((f) => ({ ...f, [key]: e.target.value }));
 
   return (
-    <div className="flex min-h-dvh flex-col bg-slate-50 pb-[max(1.5rem,env(safe-area-inset-bottom))]">
-      <main className="mx-auto w-full max-w-[420px] flex-1 px-2 pt-4 sm:px-4 sm:pt-8">
+    <div className="merchant-theme flex min-h-dvh flex-col bg-white sm:bg-paper sm:py-8">
+      <main id="main-content" tabIndex={-1}
+        className="mx-auto flex w-full max-w-[420px] flex-1 flex-col pb-[env(safe-area-inset-bottom)] sm:my-auto sm:min-h-[min(680px,calc(100dvh-64px))] sm:flex-none sm:overflow-hidden sm:rounded-xl sm:border sm:border-line">
         <ConnectCardShell
-          profile={profile}
+          profile={card}
           links={card.links}
           mode="live"
-          onSaveContact={() => downloadConnectVCard(profile)}
+          onSaveContact={() => downloadConnectVCard(card)}
           onExchange={() => {
             setLeadSent(false);
+            setLeadError(null);
             setLeadOpen(true);
           }}
         />
       </main>
 
-      {leadOpen ? (
-        <div
-          className="fixed inset-0 z-50 flex items-end justify-center bg-ink/40 p-4 sm:items-center"
-          role="dialog"
-          aria-modal="true"
-          aria-labelledby="exchange-title"
-        >
-          <div className="w-full max-w-md rounded-2xl bg-white p-5 shadow-xl">
-            <div className="flex items-start justify-between gap-2">
-              <h2 id="exchange-title" className="font-display text-lg font-bold">Exchange contact</h2>
-              <button
-                type="button"
-                aria-label="Close"
-                onClick={() => setLeadOpen(false)}
-                className="rounded-lg p-1 text-muted hover:bg-paper"
-              >
-                <X className="h-5 w-5" />
-              </button>
+      <Dialog
+        open={leadOpen}
+        busy={busy}
+        onClose={() => (dirty ? setConfirmClose(true) : setLeadOpen(false))}
+        title="Exchange contact"
+        description={leadSent ? undefined : `Share your details with ${card.displayName}.`}
+        footer={leadSent
+          ? <Button onClick={() => setLeadOpen(false)}>Done</Button>
+          : <Button type="submit" form="exchange-form" loading={busy}>{busy ? 'Sending…' : 'Send'}</Button>}
+      >
+        {leadSent ? (
+          <Alert variant="success">Thanks. Your details were sent to {card.displayName}.</Alert>
+        ) : (
+          <form id="exchange-form" className="flex flex-col gap-3 p-0.5 pt-2" onSubmit={(e) => void submitLead(e)}>
+            <Field label="Your name" required minLength={2} maxLength={120} autoComplete="name" value={form.name} onChange={set('name')} data-autofocus />
+            <Field label="Phone" type="tel" required minLength={6} maxLength={32} autoComplete="tel" value={form.phone} onChange={set('phone')} />
+            <Field label="Email (optional)" type="email" maxLength={254} autoComplete="email" value={form.email} onChange={set('email')} />
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="exchange-note" className="text-[13px]/[18px] font-medium text-body">Note (optional)</label>
+              <textarea id="exchange-note" rows={2} maxLength={500} className="field min-h-16!" value={form.note} onChange={set('note')} />
             </div>
-            {leadSent ? (
-              <p className="mt-4 rounded-xl bg-brand/10 px-3 py-2 text-sm text-brand-dark">
-                Thanks — your details were sent to {card.displayName}.
-              </p>
-            ) : (
-              <form className="mt-4 space-y-3" onSubmit={(e) => void submitLead(e)}>
-                <input
-                  required
-                  placeholder="Your name"
-                  className="w-full rounded-xl border border-line px-3 py-2 text-sm"
-                  value={form.name}
-                  onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                />
-                <input
-                  required
-                  placeholder="Phone"
-                  className="w-full rounded-xl border border-line px-3 py-2 text-sm"
-                  value={form.phone}
-                  onChange={(e) => setForm((f) => ({ ...f, phone: e.target.value }))}
-                />
-                <input
-                  placeholder="Email (optional)"
-                  className="w-full rounded-xl border border-line px-3 py-2 text-sm"
-                  value={form.email}
-                  onChange={(e) => setForm((f) => ({ ...f, email: e.target.value }))}
-                />
-                <textarea
-                  placeholder="Note (optional)"
-                  rows={2}
-                  className="w-full rounded-xl border border-line px-3 py-2 text-sm"
-                  value={form.note}
-                  onChange={(e) => setForm((f) => ({ ...f, note: e.target.value }))}
-                />
-                {error ? <p className="text-sm text-red-700">{error}</p> : null}
-                <button
-                  type="submit"
-                  disabled={busy}
-                  className="w-full rounded-xl bg-brand py-2.5 text-sm font-semibold text-white disabled:opacity-50"
-                >
-                  {busy ? 'Sending…' : 'Send'}
-                </button>
-              </form>
-            )}
-          </div>
-        </div>
-      ) : null}
+            {leadError && <Alert variant="error">{leadError}</Alert>}
+          </form>
+        )}
+      </Dialog>
+      <ConfirmDialog
+        open={confirmClose}
+        title="Discard your details?"
+        confirmLabel="Discard"
+        cancelLabel="Keep editing"
+        onClose={() => setConfirmClose(false)}
+        onConfirm={() => {
+          setForm(EMPTY_FORM);
+          setConfirmClose(false);
+          setLeadOpen(false);
+        }}
+      >
+        What you typed hasn’t been sent.
+      </ConfirmDialog>
     </div>
   );
 }

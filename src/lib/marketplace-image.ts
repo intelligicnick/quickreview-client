@@ -6,7 +6,7 @@ const NFC_CARD = '/marketplace/nfc-review-card.svg';
 const DEFAULT_BY_NAME: Record<string, string> = {
   'Acrylic standee — Review QR': STANDEE_REVIEW,
   'Acrylic standee — Menu QR': STANDEE_MENU,
-  'Menu table tent — QuickCommerce': TENT_MENU_5X7,
+  'Menu table tent — QuickPick': TENT_MENU_5X7,
   'NFC review card': NFC_CARD,
 };
 
@@ -25,7 +25,7 @@ function defaultImageByProductName(name: string): string | undefined {
     lower.includes('tent') ||
     lower.includes('5×7') ||
     lower.includes('5x7') ||
-    (lower.includes('quickcommerce') && lower.includes('menu'))
+    ((lower.includes('quickpick') || lower.includes('quickcommerce')) && lower.includes('menu'))
   ) {
     return TENT_MENU_5X7;
   }
@@ -63,8 +63,8 @@ export function marketplaceImageSrc(
 export function marketplaceDimensionBadge(dimensions: string | null | undefined): string | null {
   if (!dimensions?.trim()) return null;
   const d = dimensions.toLowerCase();
-  if (d.includes('5×7') || d.includes('5x7')) return '5×7 Inches';
-  if (d.includes('4×6') || d.includes('4x6')) return '4×6 Inches';
+  if (d.includes('5×7') || d.includes('5x7')) return '5×7 in';
+  if (d.includes('4×6') || d.includes('4x6')) return '4×6 in';
   if (d.includes('85.6') || d.includes('cr80') || d.includes('54 mm')) return 'CR80';
   return dimensions.split('(')[0]?.trim() || dimensions;
 }

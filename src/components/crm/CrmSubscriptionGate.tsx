@@ -1,8 +1,28 @@
-import { Lock, Users } from 'lucide-react';
+import { Lock, MapPin } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useEffect, useState, type ReactNode } from 'react';
 import { api, ApiError } from '../../lib/api';
 import { useLocationContext } from '../../lib/location-context';
+import { PageHeader } from '../PageHeader';
+import { EmptyState, ErrorState, LoadingState, Panel } from '../ui';
+
+/** Frame for loading, error and access states before CRM can render. */
+export function CrmStatusFrame({ children }: { children: ReactNode }) {
+  return (
+    <div>
+      <PageHeader title="CRM" back={false} />
+      <div className="md:mt-6">{children}</div>
+    </div>
+  );
+}
+
+export function CrmLoading() {
+  return <CrmStatusFrame><Panel flush><LoadingState label="Loading CRM" rows={4} /></Panel></CrmStatusFrame>;
+}
+
+export function CrmLoadError({ onRetry, description }: { onRetry: () => void; description?: string }) {
+  return <CrmStatusFrame><Panel flush><ErrorState title="CRM didn’t load" description={description} onRetry={onRetry} /></Panel></CrmStatusFrame>;
+}
 
 type ProductAccess = {
   unlocked: boolean;
@@ -10,7 +30,8 @@ type ProductAccess = {
 };
 
 export function CrmSubscriptionGate({ children }: { children: ReactNode }) {
-  const { selected } = useLocationContext();
+  const { selected, loading } = useLocationContext();
+  const [attempt, setAttempt] = useState(0);
   const [access, setAccess] = useState<ProductAccess | null>(null);
   const [error, setError] = useState<string | null>(null);
 
@@ -39,43 +60,29 @@ export function CrmSubscriptionGate({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true;
     };
-  }, [selected?.id]);
+  }, [selected?.id, attempt]);
 
   if (!selected) {
+    if (loading) return <CrmLoading />;
     return (
-      <div>
-        <p className="text-sm text-muted">Select a location at the top to use QuickReview CRM.</p>
-      </div>
+      <CrmStatusFrame>
+        <EmptyState icon={<MapPin />} title="Choose a business" description="Add or select a business to use CRM."
+          action={<Link to="/app/businesses" className="ui-btn">View businesses</Link>} />
+      </CrmStatusFrame>
     );
   }
 
-  if (error) {
-    return <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>;
-  }
+  if (error) return <CrmLoadError description={error} onRetry={() => { setError(null); setAttempt(attempt + 1); }} />;
 
-  if (!access) {
-    return <p className="text-sm text-muted">Loading QuickReview…</p>;
-  }
+  if (!access) return <CrmLoading />;
 
   if (!access.unlocked) {
     return (
-      <div className="rounded-2xl border border-line bg-white p-6 text-center">
-        <span className="mx-auto inline-flex h-12 w-12 items-center justify-center rounded-2xl bg-brand/10 text-brand">
-          <Users className="h-6 w-6" />
-        </span>
-        <h2 className="mt-4 text-lg font-bold">CRM needs a plan</h2>
-        <p className="mt-2 text-sm text-muted">
-          Customers, quotations, and follow-ups unlock with an active CRM plan on QuickReview for{' '}
-          <span className="font-semibold text-ink">{selected.name}</span>.
-        </p>
-        <Link
-          to="/app/subscription"
-          className="mt-5 inline-flex min-h-11 items-center gap-2 rounded-xl bg-brand px-5 text-sm font-semibold text-white"
-        >
-          <Lock className="h-4 w-4" />
-          View plans
-        </Link>
-      </div>
+      <CrmStatusFrame>
+        <EmptyState icon={<Lock />} title="CRM needs a plan"
+          description={`Customers, quotations and follow-ups unlock with an active CRM plan for ${selected.name}.`}
+          action={<Link to="/app/subscription" className="ui-btn ui-btn-primary">View plans</Link>} />
+      </CrmStatusFrame>
     );
   }
 

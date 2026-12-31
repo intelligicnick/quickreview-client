@@ -1,15 +1,12 @@
-import { useState, type ReactNode } from 'react';
-import { MenuClampedDescription } from './MenuClampedDescription';
-import { MenuItemDetailSheet } from './MenuItemDetailSheet';
-import { MenuItemImageCarousel, type MenuImagePlaceholder } from './MenuItemImageCarousel';
-import {
-  formatMenuItemPrice,
-  formatMenuItemPriceDetail,
-  itemPriceVariants,
-  type PriceVariant,
-  type PricedMenuItem,
-} from '../../lib/menu-pricing';
+import { useState } from 'react';
+import { cn } from '../../lib/cn';
+import { formatInr, formatMenuItemPrice, itemPriceVariants, menuItemVariantRows, type PriceVariant, type PricedMenuItem } from '../../lib/menu-pricing';
 import type { CatalogGuestLayout } from '../../lib/catalog-guest-layout';
+import { plainMenuDescription } from '../../lib/menu-description';
+import { cartLinesFor, MenuAddToCart, type CartContext } from './MenuAddToCart';
+import { MenuItemDetailSheet } from './MenuItemDetailSheet';
+import { MenuItemImageCarousel } from './MenuItemImageCarousel';
+import type { MenuPlacement } from './MenuSheet';
 
 export type MenuCatalogItemModel = PricedMenuItem & {
   id: string;
@@ -22,246 +19,99 @@ export type MenuCatalogItemModel = PricedMenuItem & {
   isFeatured?: boolean;
 };
 
-type CategorySlice = {
-  priceVariants?: PriceVariant[];
-};
-
 type Props = {
   layout: CatalogGuestLayout;
   item: MenuCatalogItemModel;
-  category: CategorySlice;
+  category: { priceVariants?: PriceVariant[] };
   showVegBadge: boolean;
-  imagePlaceholder: MenuImagePlaceholder;
   categoryScoped: boolean;
-  /** Smaller type/image for merchant phone preview */
   compact?: boolean;
-  featured?: boolean;
-  cartEnabled?: boolean;
-  cartSlot?: ReactNode;
-  /** Bottom sheet positions inside phone preview when `panel`. */
-  detailPlacement?: 'viewport' | 'panel';
-  unavailable?: boolean;
+  cart?: CartContext;
+  placement?: MenuPlacement;
   unavailableLabel?: string;
 };
 
-function VegMark({
-  showVegBadge,
-  isNonVeg,
-  compact,
-}: {
-  showVegBadge: boolean;
-  isNonVeg: boolean;
-  compact?: boolean;
-}) {
-  if (!showVegBadge) return null;
-  if (compact) {
-    return (
-      <span
-        className={`mr-1.5 inline-block h-2 w-2 rounded-full ${isNonVeg ? 'bg-red-500' : 'bg-emerald-500'}`}
-        aria-hidden
-      />
-    );
-  }
+/** Veg is a circle and non-veg a triangle, so the meaning does not rely on colour. */
+function VegMark({ isNonVeg }: { isNonVeg: boolean }) {
   return (
-    <span
-      className={`mr-2 inline-block h-2.5 w-2.5 rounded-sm border ${
-        isNonVeg ? 'border-red-700 bg-red-600' : 'border-green-700 bg-green-600'
-      }`}
-      aria-hidden
-    />
+    <svg viewBox="0 0 12 12" role="img" aria-label={isNonVeg ? 'Non-veg' : 'Veg'} className={cn('mr-1.5 inline size-3 -translate-y-px', isNonVeg ? 'text-red-700' : 'text-green-700')}>
+      <rect x="0.75" y="0.75" width="10.5" height="10.5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      {isNonVeg ? <path d="M6 3 9 8.5H3z" fill="currentColor" /> : <circle cx="6" cy="6" r="2.75" fill="currentColor" />}
+    </svg>
   );
 }
 
-export function MenuCatalogItem({
-  layout,
-  item,
-  category,
-  showVegBadge,
-  imagePlaceholder,
-  categoryScoped,
-  compact = false,
-  featured = false,
-  cartEnabled = false,
-  cartSlot = null,
-  detailPlacement = 'viewport',
-  unavailable = false,
-  unavailableLabel = 'Not available',
-}: Props) {
-  const [detailOpen, setDetailOpen] = useState(false);
+export const guestText = (compact?: boolean) => ({
+  name: compact ? 'text-[13px]/[17px] font-semibold' : 'text-base/[22px] font-semibold',
+  desc: compact ? 'text-[11px]/[15px] text-muted' : 'text-[13px]/[19px] text-muted',
+  price: compact ? 'text-xs/4 tabular-nums' : 'text-sm tabular-nums',
+  row: compact ? 'flex items-center gap-2 py-2' : 'flex items-center gap-3 py-3',
+  image: compact ? 'size-14 rounded-lg' : 'size-[76px] rounded-lg',
+});
+
+export function MenuCatalogItem({ layout, item, category, showVegBadge, categoryScoped, compact, cart, placement, unavailableLabel }: Props) {
+  const [open, setOpen] = useState(false);
+  const t = guestText(compact);
+  const unavailable = Boolean(unavailableLabel);
   const variants = itemPriceVariants(item, category.priceVariants ?? [], categoryScoped);
+  const rows = menuItemVariantRows(item, variants);
   const price = formatMenuItemPrice(item);
-  const detail =
-    variants.length > 1 && item.variantPrices?.length
-      ? formatMenuItemPriceDetail(item, variants)
-      : null;
-  const hidePriceForMultiVariantCart = cartEnabled && variants.length > 1;
-  const descClass = compact ? 'text-[11px] leading-snug text-muted' : 'text-sm text-muted';
-  const nameClass = compact
-    ? 'text-[13px] font-semibold leading-snug'
-    : 'font-semibold';
-  const priceClass = compact
-    ? 'text-[13px] font-bold tabular-nums whitespace-nowrap'
-    : 'text-right font-semibold tabular-nums whitespace-nowrap';
+  const lines = cart && !unavailable ? cartLinesFor(item.id, item.name, item, variants) : [];
+  const mark = showVegBadge ? <VegMark isNonVeg={item.isNonVeg} /> : null;
+  const description = plainMenuDescription(item.description);
+  const priceLines = (max = rows.length) => rows.length
+    ? <>{rows.slice(0, max).map((row, i) => <span key={i} className="block truncate">{row.name} {formatInr(row.priceInr)}</span>)}
+      {rows.length > max && <span className="block text-muted">+{rows.length - max} more</span>}</>
+    : price !== '—' && <span className="block">{price}</span>;
+  const soldOut = unavailable && <span className={cn('block font-semibold text-body', compact ? 'text-[11px]/[15px]' : 'text-xs/[17px]')}>{unavailableLabel}</span>;
+  const action = (wide?: boolean) => cart && lines.length > 0 && <MenuAddToCart cart={cart} lines={lines} wide={wide} />;
+  const name = <span className={cn('block [overflow-wrap:anywhere]', t.name, unavailable ? 'text-muted' : 'text-ink')}>{mark}{item.name}</span>;
 
-  const sheetPrice =
-    price !== '—' && !hidePriceForMultiVariantCart && !cartSlot ? price : null;
-
-  const openDetail = () => setDetailOpen(true);
-  const detailTapClass =
-    'cursor-pointer border-0 bg-transparent p-0 text-left outline-none focus-visible:ring-2 focus-visible:ring-brand/40';
-  const unavailableShell = unavailable ? 'opacity-80' : '';
-  const unavailableBadge = unavailable ? (
-    <span className="mt-0.5 block text-[10px] font-semibold uppercase tracking-wide text-muted">
-      {unavailableLabel}
-    </span>
-  ) : null;
-
-  const detailSheet = (
-    <MenuItemDetailSheet
-      open={detailOpen}
-      onClose={() => setDetailOpen(false)}
-      name={item.name}
-      description={item.description}
-      imageUrls={item.imageUrls}
-      imageUrl={item.imageUrl}
-      imagePlaceholder={imagePlaceholder}
-      vegMark={
-        <VegMark showVegBadge={showVegBadge} isNonVeg={item.isNonVeg} compact={layout === 'tile' || compact} />
-      }
-      priceLabel={sheetPrice}
-      cartSlot={cartSlot}
-      placement={detailPlacement}
-    />
+  const sheet = open && (
+    <MenuItemDetailSheet onClose={() => setOpen(false)} name={item.name} description={item.description} imageUrls={item.imageUrls} imageUrl={item.imageUrl}
+      vegMark={mark} placement={placement}
+      footer={cart && lines.length > 1 ? <MenuAddToCart cart={cart} lines={lines} inline />
+        : price !== '—' || unavailable ? (
+          <div className="flex items-center justify-between gap-3">
+            <div className="font-semibold tabular-nums">{priceLines()}{soldOut}</div>
+            {action()}
+          </div>
+        ) : undefined} />
   );
 
   if (layout === 'tile') {
-    const imageH = compact ? 'h-24' : 'h-28';
-    const tileName = compact
-      ? 'text-[13px] font-semibold leading-snug'
-      : 'text-[13px] font-semibold leading-snug line-clamp-2';
-    const tileDesc = compact ? 'text-[11px] leading-snug text-muted' : 'text-xs leading-snug text-muted';
     return (
-      <>
-      <article
-        className={`flex h-full flex-col overflow-hidden rounded-xl border border-line bg-white shadow-sm ${unavailableShell} ${
-          featured ? 'ring-1 ring-brand/25 bg-brand/5' : ''
-        } ${unavailable ? 'border-dashed bg-paper' : ''}`}
-      >
-        <button
-          type="button"
-          className={`flex min-h-0 flex-1 flex-col ${detailTapClass}`}
-          onClick={openDetail}
-          aria-label={`View details for ${item.name}`}
-        >
-          <div className={`${imageH} w-full shrink-0 overflow-hidden bg-surface-2`}>
-            <MenuItemImageCarousel
-              imageUrls={item.imageUrls}
-              imageUrl={item.imageUrl}
-              alt={item.name}
-              placeholder={imagePlaceholder}
-              size="tile"
-              embedded
-            />
-          </div>
-          <div className={`flex min-h-0 flex-1 flex-col ${compact ? 'p-1.5 pt-1' : 'p-2 pt-1.5'}`}>
-            <div className="min-h-0 flex-1">
-              <p className={`min-w-0 ${tileName}`}>
-                <VegMark showVegBadge={showVegBadge} isNonVeg={item.isNonVeg} compact />
-                {item.name}
-              </p>
-              {unavailableBadge}
-              <MenuClampedDescription text={item.description} lineClamp={1} className={tileDesc} />
-              {!cartSlot && detail && detail !== price ? (
-                <p className="mt-0.5 text-[10px] text-muted">{detail}</p>
-              ) : null}
-            </div>
-          </div>
+      <div className="flex h-full flex-col overflow-hidden rounded-xl border border-line bg-white">
+        <button type="button" onClick={() => setOpen(true)} className="flex min-h-0 flex-1 cursor-pointer flex-col text-left focus-visible:-outline-offset-2!">
+          <MenuItemImageCarousel imageUrls={item.imageUrls} imageUrl={item.imageUrl} alt="" className={cn('w-full', compact ? 'h-20' : 'h-28')} />
+          <span className={cn('flex w-full flex-1 flex-col gap-0.5', compact ? 'p-1.5' : 'p-2.5')}>
+            <span className={cn('line-clamp-2 font-semibold [overflow-wrap:anywhere]', compact ? 'text-[13px]/[17px]' : 'text-sm', unavailable ? 'text-muted' : 'text-ink')}>{mark}{item.name}</span>
+            {description && <span className="line-clamp-1 text-xs/[17px] text-muted">{description}</span>}
+            <span className={cn('mt-auto block pt-1', t.price, unavailable ? 'text-muted' : 'text-ink')}>{priceLines(2)}</span>
+            {soldOut}
+          </span>
         </button>
-          <div
-            className={`mt-0 shrink-0 border-t border-line/50 pt-1.5 ${compact ? 'px-1.5 pb-1.5' : 'px-2 pb-2'}`}
-          >
-            {unavailable ? (
-              price !== '—' ? (
-                <p className="text-center text-xs font-semibold tabular-nums text-muted">{price}</p>
-              ) : null
-            ) : cartSlot ?? (
-              price !== '—' ? (
-                <p className="text-sm font-bold tabular-nums text-ink">{price}</p>
-              ) : null
-            )}
-          </div>
-      </article>
-      {detailSheet}
-      </>
+        {lines.length > 0 && <div className={compact ? 'px-1.5 pb-1.5' : 'px-2.5 pb-2.5'}>{action(true)}</div>}
+        {sheet}
+      </div>
     );
   }
 
-  const listShell = featured
-    ? 'flex overflow-hidden rounded-2xl border border-brand/20 bg-brand/5 shadow-sm'
-    : compact
-      ? 'flex overflow-hidden rounded-xl border border-line bg-white text-left shadow-sm'
-      : 'flex overflow-hidden rounded-2xl border border-line bg-white shadow-sm';
-  const listImageCol = compact ? 'w-[4.75rem] shrink-0 self-stretch' : 'w-24 shrink-0 self-stretch';
-  const listBodyPad = compact ? 'py-2 pl-2 pr-1' : 'py-3 pl-3 pr-2';
-  const listCartPad = compact ? 'py-2 pr-2' : 'py-3 pr-3';
-
-  const showStandalonePrice =
-    price !== '—' && !hidePriceForMultiVariantCart && !cartSlot;
-  const showDetailLine =
-    detail && !hidePriceForMultiVariantCart && detail !== price && !cartEnabled;
-
   return (
-    <>
-    <div className={`${listShell} ${unavailableShell} ${unavailable ? 'border-dashed bg-paper' : ''}`}>
-      <button
-        type="button"
-        className={`${listImageCol} ${detailTapClass} min-h-[3.5rem]`}
-        onClick={openDetail}
-        aria-label={`View details for ${item.name}`}
-      >
-        <MenuItemImageCarousel
-          imageUrls={item.imageUrls}
-          imageUrl={item.imageUrl}
-          alt=""
-          placeholder={imagePlaceholder}
-          embedded
-        />
+    <div className={t.row}>
+      <button type="button" onClick={() => setOpen(true)} className={cn('flex min-w-0 flex-1 cursor-pointer items-center rounded-lg text-left', compact ? 'gap-2' : 'gap-3')}>
+        <MenuItemImageCarousel imageUrls={item.imageUrls} imageUrl={item.imageUrl} alt="" className={t.image} />
+        <span className="min-w-0 flex-1">
+          {name}
+          {description && <span className={cn('line-clamp-2 [overflow-wrap:anywhere]', t.desc)}>{description}</span>}
+        </span>
       </button>
-      <button
-        type="button"
-        className={`flex min-h-[3.5rem] min-w-0 flex-1 flex-col justify-center ${listBodyPad} ${detailTapClass}`}
-        onClick={openDetail}
-      >
-        <p className={`min-w-0 ${nameClass}`}>
-          <VegMark showVegBadge={showVegBadge} isNonVeg={item.isNonVeg} compact={compact} />
-          {item.name}
-        </p>
-        {unavailableBadge}
-        <MenuClampedDescription text={item.description} lineClamp={2} className={descClass} />
-        {showDetailLine ? (
-          <p className={`mt-0.5 text-xs leading-snug text-muted ${compact ? 'text-[10px]' : ''}`}>
-            {detail}
-          </p>
-        ) : null}
-      </button>
-      {unavailable ? (
-        <div className={`flex w-[5.75rem] shrink-0 flex-col items-center justify-center self-stretch ${listCartPad}`}>
-          {price !== '—' ? (
-            <p className={`text-center text-sm font-semibold tabular-nums text-muted ${compact ? 'text-xs' : ''}`}>
-              {price}
-            </p>
-          ) : null}
-        </div>
-      ) : cartSlot || showStandalonePrice ? (
-        <div className={`flex w-[5.75rem] shrink-0 flex-col items-stretch self-stretch ${listCartPad}`}>
-          {showStandalonePrice ? (
-            <p className={`text-center ${priceClass}`}>{price}</p>
-          ) : null}
-          {cartSlot}
-        </div>
-      ) : null}
+      <div className={cn('flex max-w-[45%] shrink-0 flex-col items-end text-right', compact ? 'gap-1' : 'gap-1.5')}>
+        <div className={cn('max-w-full', t.price, unavailable ? 'text-muted' : 'text-ink')}>{priceLines(3)}</div>
+        {soldOut}
+        {action()}
+      </div>
+      {sheet}
     </div>
-    {detailSheet}
-    </>
   );
 }

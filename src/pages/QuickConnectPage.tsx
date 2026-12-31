@@ -1,137 +1,159 @@
-import { useEffect, useMemo, useState, type FormEvent } from 'react';
-import { Link } from 'react-router-dom';
-import { Check, Copy, Lock, Plus, Trash2 } from 'lucide-react';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
+import { AtSign, ExternalLink, Eye, IdCard, Image, Link as LinkIcon, Phone, QrCode, Share2, SquarePen, User, UserPlus, Users, type LucideIcon } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
-import { IconButton } from '../components/ui/IconButton';
-import { EmptyState } from '../components/ui/EmptyState';
-import { FormSaveBar } from '../components/ui/FormSaveBar';
-import { CRM_BASE } from '../lib/crm/paths';
-import { ConnectCardShell } from '../components/connect/ConnectCardShell';
-import { ImageUrlDropZone } from '../components/connect/ImageUrlDropZone';
-import { Field } from '../components/ui/Field';
-import { normalizeIndianPhoneInput } from '../lib/format-phone';
-import { GuestPreviewHeading } from '../components/MobileScreenFrame';
-import { api, ApiError } from '../lib/api';
+import {
+  Alert, Button, ConfirmDialog, EmptyState, ErrorState, FormSaveBar, ListRow, LoadingState,
+  MobileActionBar, MobileHeader, Panel, PhonePreview, StatusPill, Tabs, useIsMobile,
+} from '../components/ui';
+import { CardAvatar, cardSubtitle, ConnectCardShell } from '../components/connect/ConnectCardShell';
+import { CardLinkField, ContactFields, PhotoFields, ProfileFields } from '../components/connect/ConnectFields';
+import { ConnectLeads } from '../components/connect/ConnectLeads';
+import { ConnectLinks } from '../components/connect/ConnectLinks';
+import { CardQr, CopyButton, ShareDialog, useCardShare } from '../components/connect/ConnectShare';
+import { errorText, sameProfile, SECTIONS, sectionSummary, usesSameWhatsapp, type Hub, type Lead, type Profile, type SectionId } from '../components/connect/connect';
+import { api } from '../lib/api';
 import { isProductAccessLive, productAccessGateReason } from '../lib/product-access';
 import { useLocationContext } from '../lib/location-context';
 
-type ConnectLink = {
-  id: string;
-  type: string;
-  label: string;
-  url: string;
-  sortOrder: number;
-};
+const SECTION_ICONS: Record<SectionId, LucideIcon> = { profile: User, contact: Phone, photos: Image, links: LinkIcon, link: AtSign };
+const PHOTO_HINT = 'Paste an image URL or drop an image link from another tab';
 
-type Hub = {
-  slug: string;
-  publicPath: string;
-  publicUrl: string;
-  connectUnlocked: boolean;
-  connectAccess: { unlocked: boolean; status: string; endDate?: string | null };
-  leadCount: number;
-  profile: {
-    displayName: string;
-    designation: string | null;
-    companyName: string | null;
-    bio: string | null;
-    phone: string | null;
-    whatsappPhone: string | null;
-    email: string | null;
-    coverImageUrl: string | null;
-    profileImageUrl: string | null;
-    slug: string;
-  };
-  links: ConnectLink[];
-};
+const tile = (Icon: LucideIcon) => (
+  <span aria-hidden className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-paper text-body"><Icon size={18} /></span>
+);
 
-type Lead = {
-  id: string;
-  name: string;
-  phone: string;
-  email: string | null;
-  note: string | null;
-  createdAt: string;
-};
-
-const LINK_TYPES = ['WEBSITE', 'GOOGLE', 'INSTAGRAM', 'WHATSAPP', 'OTHER'] as const;
+function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
+  return (
+    <section className="flex flex-col gap-4 border-t border-line pt-4 first:border-0 first:pt-0">
+      <div>
+        <h2 className="text-base/[23px] font-semibold">{title}</h2>
+        {hint && <p className="text-[13px]/[19px] text-muted">{hint}</p>}
+      </div>
+      {children}
+    </section>
+  );
+}
 
 export function QuickConnectPage() {
-  const { selected } = useLocationContext();
+  const { selected, loading } = useLocationContext();
+  if (selected) return <ConnectEditor key={selected.id} path={`/api/locations/${selected.id}/quickconnect`} />;
+  return (
+    <Frame>
+      <Status>{loading ? <LoadingState label="Loading QuickConnect" /> : (
+        <EmptyState icon={<IdCard />} title="Choose a business" description="Select a location to edit your card." />
+      )}</Status>
+    </Frame>
+  );
+}
+
+function Frame({ children }: { children: ReactNode }) {
+  return (
+    <div>
+      <PageHeader title="QuickConnect" mobileTitle="QuickConnect" description="Your digital business card. Share it by link or QR." />
+      <div className="md:mt-6">{children}</div>
+    </div>
+  );
+}
+
+function Status({ children }: { children: ReactNode }) {
+  return <div className="rounded-xl border border-line bg-white [&>div]:border-0">{children}</div>;
+}
+
+function ConnectEditor({ path }: { path: string }) {
+  const mobile = useIsMobile();
+  const navigate = useNavigate();
+  const { state } = useLocation();
+  const [params, setParams] = useSearchParams();
+  const view = params.get('view') ?? '';
+
   const [hub, setHub] = useState<Hub | null>(null);
+  const [draft, setDraft] = useState<Profile | null>(null);
+  const [sameWhatsapp, setSameWhatsapp] = useState(true);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [leads, setLeads] = useState<Lead[]>([]);
-  const [error, setError] = useState<string | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
-  const [copied, setCopied] = useState(false);
+  const [leadsLoading, setLeadsLoading] = useState(true);
+  const [leadsError, setLeadsError] = useState<string | null>(null);
+  const [leadsAttempt, setLeadsAttempt] = useState(0);
   const [saving, setSaving] = useState(false);
-  const [newLink, setNewLink] = useState<{ type: (typeof LINK_TYPES)[number]; label: string; url: string }>({
-    type: 'WEBSITE',
-    label: '',
-    url: '',
-  });
-  const [savedSnapshot, setSavedSnapshot] = useState('');
-  const [whatsappSameAsPhone, setWhatsappSameAsPhone] = useState(true);
+  const [saveError, setSaveError] = useState<string | null>(null);
+  const [saved, setSaved] = useState(false);
+  const [confirmLeave, setConfirmLeave] = useState(false);
+  const share = useCardShare(hub, mobile);
 
-  const draft = useMemo(() => hub?.profile ?? null, [hub]);
-
-  useEffect(() => {
-    if (!draft?.phone || !whatsappSameAsPhone) return;
-    if (draft.whatsappPhone === draft.phone) return;
-    setHub((prev) =>
-      prev ? { ...prev, profile: { ...prev.profile, whatsappPhone: draft.phone } } : prev,
-    );
-  }, [draft?.phone, whatsappSameAsPhone]);
+  function reset(next: Hub) {
+    setHub(next);
+    setDraft(next.profile);
+    setSameWhatsapp(usesSameWhatsapp(next.profile));
+    setSaveError(null);
+  }
 
   useEffect(() => {
-    if (!selected) {
-      setHub(null);
-      setLeads([]);
-      return;
-    }
     let cancelled = false;
-    void (async () => {
-      setError(null);
-      try {
-        const data = await api<Hub>(`/api/locations/${selected.id}/quickconnect`);
-        if (cancelled) return;
-        setHub(data);
-        try {
-          const leadRows = await api<Lead[]>(`/api/locations/${selected.id}/quickconnect/leads`);
-          if (!cancelled) setLeads(leadRows);
-        } catch {
-          if (!cancelled) setLeads([]);
-        }
-      } catch (err) {
-        if (!cancelled) {
-          setHub(null);
-          setLeads([]);
-          setError(
-            err instanceof ApiError
-              ? err.message
-              : err instanceof Error
-                ? err.message
-                : 'Could not load QuickConnect',
-          );
-        }
-      }
-    })();
-    return () => {
-      cancelled = true;
-    };
-  }, [selected]);
+    setLoadError(null);
+    api<Hub>(path).then(
+      (data) => { if (!cancelled) reset(data); },
+      (err) => { if (!cancelled) setLoadError(errorText(err, 'Check your connection and try again.')); },
+    );
+    return () => { cancelled = true; };
+  }, [path, attempt]);
+
+  const loaded = Boolean(hub);
+  useEffect(() => {
+    // Wait for the hub: the first request creates the profile.
+    if (!loaded) return;
+    let cancelled = false;
+    setLeadsLoading(true);
+    setLeadsError(null);
+    api<Lead[]>(`${path}/leads`).then(
+      (rows) => { if (!cancelled) setLeads(rows); },
+      (err) => { if (!cancelled) setLeadsError(errorText(err, 'Check your connection and try again.')); },
+    ).finally(() => { if (!cancelled) setLeadsLoading(false); });
+    return () => { cancelled = true; };
+  }, [path, loaded, leadsAttempt]);
 
   useEffect(() => {
-    if (hub?.profile) setSavedSnapshot(JSON.stringify(hub.profile));
-  }, [selected?.id, hub?.slug]);
+    if (!saved) return;
+    const timer = window.setTimeout(() => setSaved(false), 4000);
+    return () => window.clearTimeout(timer);
+  }, [saved]);
 
-  async function saveProfile(event?: FormEvent<HTMLFormElement>) {
-    event?.preventDefault();
-    if (!selected || !draft || pristine) return;
+  if (!hub || !draft) {
+    return (
+      <Frame>
+        <Status>
+          {loadError
+            ? <ErrorState title="QuickConnect didn’t load" description={loadError} onRetry={() => setAttempt((n) => n + 1)} />
+            : <LoadingState label="Loading QuickConnect" rows={4} />}
+        </Status>
+      </Frame>
+    );
+  }
+
+  const gate = hub.connectAccess ? productAccessGateReason(hub.connectAccess) : 'inactive';
+  const unlocked = hub.connectAccess ? isProductAccessLive(hub.connectAccess) : false;
+  const pristine = sameProfile(draft, hub.profile);
+  const status = unlocked ? { variant: 'live' as const } : gate === 'expired' ? { variant: 'expired' as const } : { variant: 'neutral' as const, label: 'Locked' };
+
+  function open(next: string) {
+    setSaved(false);
+    setParams({ view: next }, { state: { fromList: true } });
+    window.scrollTo(0, 0);
+  }
+  function back() {
+    if (state?.fromList) navigate(-1);
+    else setParams({}, { replace: true });
+    window.scrollTo(0, 0);
+  }
+
+  async function save() {
+    if (!draft || pristine) return;
     setSaving(true);
-    setError(null);
-    setMessage(null);
+    setSaveError(null);
+    setSaved(false);
     try {
-      const updated = await api<Hub>(`/api/locations/${selected.id}/quickconnect`, {
+      const updated = await api<Hub>(path, {
         method: 'PATCH',
         body: {
           displayName: draft.displayName,
@@ -139,333 +161,191 @@ export function QuickConnectPage() {
           companyName: draft.companyName ?? '',
           bio: draft.bio ?? '',
           phone: draft.phone ?? '',
-          whatsappPhone: (whatsappSameAsPhone ? draft.phone : draft.whatsappPhone) ?? '',
-          email: draft.email ?? '',
+          whatsappPhone: (sameWhatsapp ? draft.phone : draft.whatsappPhone) ?? '',
+          email: (draft.email ?? '').trim(),
           slug: draft.slug,
           coverImageUrl: draft.coverImageUrl ?? '',
           profileImageUrl: draft.profileImageUrl ?? '',
         },
       });
-      setHub(updated);
-      setSavedSnapshot(JSON.stringify(updated.profile));
-      setMessage('Card saved');
+      reset(updated);
+      if (mobile) back();
+      setSaved(true);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Save failed');
+      setSaveError(errorText(err, 'Could not save your card. Try again.'));
     } finally {
       setSaving(false);
     }
   }
 
-  function patchProfile(field: keyof Hub['profile'], value: string) {
-    setHub((prev) =>
-      prev ? { ...prev, profile: { ...prev.profile, [field]: value } } : prev,
+  const fields = { draft, patch: (changes: Partial<Profile>) => setDraft((prev) => prev && { ...prev, ...changes }) };
+  const contact = <ContactFields {...fields} sameWhatsapp={sameWhatsapp} onSameWhatsapp={setSameWhatsapp} />;
+  const photos = <PhotoFields {...fields} />;
+  const links = <ConnectLinks path={path} links={hub.links} onChange={(next) => setHub((prev) => prev && { ...prev, links: next })} />;
+  const saveBar = (
+    <FormSaveBar pristine={pristine} busy={saving} error={saveError} saveLabel="Save card"
+      helper="Changes go live as soon as you save" onDiscard={() => reset(hub)} onSave={() => void save()} />
+  );
+  const shareButton = <Button onClick={share.share}><Share2 aria-hidden />Share card</Button>;
+  const savedNote = saved && <Alert variant="success">Card saved</Alert>;
+  const gateNote = !unlocked && (
+    <Alert variant="warning">
+      {gate === 'expired' ? 'QuickConnect plan expired. ' : 'Public card is locked. '}
+      <Link to="/app/subscription" className="font-semibold underline">{gate === 'expired' ? 'Renew plan' : 'Activate QuickConnect'}</Link>
+      {' '}so visitors can open {hub.publicPath}.
+    </Alert>
+  );
+  const leadsList = (
+    <ConnectLeads leads={leads} loading={leadsLoading} error={leadsError}
+      onRetry={() => setLeadsAttempt((n) => n + 1)} shareAction={shareButton} />
+  );
+  const dialogs = (
+    <>
+      <ShareDialog hub={hub} share={share} unlocked={unlocked} />
+      <span role="status" className="sr-only">{share.copied ? 'Link copied' : ''}</span>
+    </>
+  );
+  const openIcon = unlocked && (
+    <a href={hub.publicPath} target="_blank" rel="noreferrer" aria-label="Open public card" title="Open public card"
+      className="inline-flex size-11 shrink-0 items-center justify-center rounded-lg text-body hover:bg-line/60 hover:text-ink md:size-9">
+      <ExternalLink aria-hidden className="size-5 md:size-4" />
+    </a>
+  );
+
+  if (mobile) {
+    if (view === 'preview') {
+      return (
+        <div className="fixed inset-0 z-30 flex flex-col bg-white px-4 pb-[calc(73px+env(safe-area-inset-bottom))]">
+          <MobileHeader title="Card preview" close onBack={back} actions={openIcon} />
+          <div className="-mx-4 -mt-3 flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <ConnectCardShell profile={draft} links={hub.links} mode="preview" className="shrink-0" />
+          </div>
+          <MobileActionBar hideNav>
+            <CopyButton share={share} />
+            {shareButton}
+          </MobileActionBar>
+          {dialogs}
+        </div>
+      );
+    }
+    if (view === 'leads') {
+      return <div><MobileHeader title="Leads" onBack={back} />{leadsList}{dialogs}</div>;
+    }
+    if (Object.hasOwn(SECTIONS, view)) {
+      const id = view as SectionId;
+      const body: Record<SectionId, ReactNode> = {
+        profile: <ProfileFields {...fields} />,
+        contact,
+        photos,
+        links,
+        link: <CardLinkField {...fields} share={share} />,
+      };
+      return (
+        <div data-hide-nav>
+          <MobileHeader title={SECTIONS[id]} onBack={() => (pristine ? back() : setConfirmLeave(true))} />
+          <div className="flex flex-col gap-4">
+            <Panel>
+              <div className="flex flex-col gap-4">
+                {id === 'photos' && <p className="text-[13px]/[19px] text-muted">Paste a link to an image that’s already online.</p>}
+                {id === 'links' && <p className="text-[13px]/[19px] text-muted">Links you add or remove update your card right away.</p>}
+                {body[id]}
+              </div>
+            </Panel>
+            {id === 'link' && unlocked && <Panel title="QR code"><CardQr hub={hub} /></Panel>}
+            {id !== 'links' && (!pristine || saving) && saveBar}
+          </div>
+          <ConfirmDialog open={confirmLeave} title="Discard your changes?" confirmLabel="Discard" cancelLabel="Keep editing"
+            onClose={() => setConfirmLeave(false)}
+            onConfirm={() => { reset(hub); setConfirmLeave(false); back(); }}>
+            Your edits to this card haven’t been saved.
+          </ConfirmDialog>
+          {dialogs}
+        </div>
+      );
+    }
+    return (
+      <div>
+        <MobileHeader title="QuickConnect" back="/app/more" />
+        <div className="mt-4 flex flex-col gap-4">
+          {savedNote}
+          {gateNote}
+          <div className="flex items-center gap-3 rounded-xl border border-line bg-white p-4">
+            <CardAvatar profile={draft} className="size-12 rounded-lg bg-blue-50 text-[17px]" />
+            <div className="min-w-0 flex-1">
+              <p className="text-base/[23px] font-semibold">{draft.displayName}</p>
+              {cardSubtitle(draft) && <p className="text-[13px]/[19px] text-muted">{cardSubtitle(draft)}</p>}
+            </div>
+            <StatusPill {...status} className="shrink-0" />
+          </div>
+          <div className="grid grid-cols-2 gap-2">
+            {shareButton}
+            <Button variant="secondary" onClick={() => open('preview')}><Eye aria-hidden />Preview</Button>
+          </div>
+          <Panel flush>
+            <ul className="divide-y divide-line">
+              {(Object.keys(SECTIONS) as SectionId[]).map((id) => (
+                <ListRow key={id} leading={tile(SECTION_ICONS[id])} title={SECTIONS[id]}
+                  subtitle={sectionSummary(id, draft, hub)} onClick={() => open(id)} />
+              ))}
+            </ul>
+          </Panel>
+          <Panel flush>
+            <ul className="divide-y divide-line">
+              <ListRow leading={tile(Users)} title="Leads" onClick={() => open('leads')}
+                subtitle={hub.leadCount ? `${hub.leadCount} ${hub.leadCount === 1 ? 'lead' : 'leads'}` : 'No leads yet'} />
+            </ul>
+          </Panel>
+          {/* Only appears if the phone's own back gesture left an editor with unsaved edits. */}
+          {!pristine && saveBar}
+        </div>
+        {dialogs}
+      </div>
     );
   }
 
-  async function addLink() {
-    if (!selected || !newLink.label.trim() || !newLink.url.trim()) return;
-    setError(null);
-    try {
-      await api(`/api/locations/${selected.id}/quickconnect/links`, {
-        method: 'POST',
-        body: newLink,
-      });
-      const data = await api<Hub>(`/api/locations/${selected.id}/quickconnect`);
-      setHub(data);
-      setNewLink({ type: 'WEBSITE', label: '', url: '' });
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not add link');
-    }
-  }
-
-  async function removeLink(linkId: string) {
-    if (!selected) return;
-    try {
-      await api(`/api/locations/${selected.id}/quickconnect/links/${linkId}`, { method: 'DELETE' });
-      const data = await api<Hub>(`/api/locations/${selected.id}/quickconnect`);
-      setHub(data);
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not delete link');
-    }
-  }
-
-  async function copyLink() {
-    if (!hub) return;
-    try {
-      await navigator.clipboard.writeText(hub.publicUrl);
-      setCopied(true);
-      window.setTimeout(() => setCopied(false), 2000);
-    } catch {
-      setCopied(false);
-    }
-  }
-
-  const planGate = hub?.connectAccess ? productAccessGateReason(hub.connectAccess) : 'inactive';
-  const unlocked = hub?.connectAccess ? isProductAccessLive(hub.connectAccess) : false;
-  const profileKey = draft ? JSON.stringify(draft) : '';
-  const pristine = Boolean(savedSnapshot) && profileKey === savedSnapshot;
-
+  const tab = view === 'leads' ? 'leads' : 'edit';
+  const emptyLeads = tab === 'leads' && !leadsLoading && !leadsError && !leads.length;
   return (
-    <div>
+    <div className="flex flex-col gap-6">
       <PageHeader
-        breadcrumb="Get customers / QuickConnect"
         title="QuickConnect"
-        description="Digital business card — share link or QR for this location."
-        status={unlocked ? { variant: 'live' } : undefined}
-        actions={
-          hub ? (
-            <div className="flex max-w-md items-center gap-2 rounded-[10px] border border-line bg-surface-2 px-2 py-1.5">
-              <code className="min-w-0 flex-1 truncate font-mono text-xs">{hub.publicUrl.replace(/^https?:\/\//, '')}</code>
-              <IconButton aria-label="Copy public link" onClick={() => void copyLink()}>
-                {copied ? <Check className="h-[18px] w-[18px]" /> : <Copy className="h-[18px] w-[18px]" />}
-              </IconButton>
-              <a
-                href={unlocked ? hub.publicPath : undefined}
-                target="_blank"
-                rel="noreferrer"
-                className="text-xs font-semibold text-brand"
-                onClick={(e) => {
-                  if (!unlocked) e.preventDefault();
-                }}
-              >
-                Open ↗
-              </a>
-            </div>
-          ) : undefined
-        }
+        description="Your digital business card. Share it by link or QR."
+        status={status}
+        actions={<>
+          {unlocked && <Button variant="secondary" onClick={share.showQr}><QrCode aria-hidden />Show QR</Button>}
+          {!emptyLeads && shareButton}
+        </>}
       />
-
-      {!selected ? (
-        <p className="mt-6 text-sm text-muted">Select a location at the top to edit your card.</p>
-      ) : null}
-
-      {message ? (
-        <p className="mt-4 rounded-xl bg-brand/10 px-3 py-2 text-sm text-brand-dark">{message}</p>
-      ) : null}
-      {error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
-
-      {selected && hub && draft ? (
+      {gateNote}
+      <Tabs aria-label="Sections" value={tab} onChange={(id) => setParams(id === 'leads' ? { view: 'leads' } : {}, { replace: true })}
+        items={[{ id: 'edit', label: 'Edit card', icon: <SquarePen /> }, { id: 'leads', label: `Leads (${hub.leadCount})`, icon: <UserPlus /> }]} />
+      {tab === 'leads' ? (
         <>
-          {!unlocked ? (
-            <div className="mt-6 flex gap-3 rounded-2xl border border-amber-200 bg-amber-50 px-4 py-3 text-sm text-amber-950">
-              <Lock className="mt-0.5 h-4 w-4 shrink-0" />
-              <p>
-                {planGate === 'expired'
-                  ? 'QuickConnect plan expired. '
-                  : 'Public card is locked. '}
-                <Link to="/app/subscription" className="font-semibold underline">
-                  {planGate === 'expired' ? 'Renew plan' : 'Activate QuickConnect'}
-                </Link>{' '}
-                so visitors can open {hub.publicPath}.
-              </p>
-            </div>
-          ) : null}
-
-          <div className="mt-6 grid gap-6 lg:grid-cols-[minmax(0,1fr)_300px]">
-            <div className="min-w-0 space-y-6">
-              <form onSubmit={(e) => void saveProfile(e)} className="rounded-2xl border border-line bg-white p-6">
-                <fieldset className="space-y-4">
-                  <legend className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Profile</legend>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <Field
-                      label="Display name"
-                      value={draft.displayName}
-                      onChange={(e) => patchProfile('displayName', e.target.value)}
-                    />
-                    <Field
-                      label="Role or title"
-                      placeholder="e.g. Founder & CEO"
-                      value={draft.designation ?? ''}
-                      onChange={(e) => patchProfile('designation', e.target.value)}
-                    />
-                    <Field
-                      label="Company"
-                      value={draft.companyName ?? ''}
-                      onChange={(e) => patchProfile('companyName', e.target.value)}
-                    />
-                    <Field
-                      label="Card link"
-                      prefix="/c/"
-                      value={draft.slug}
-                      onChange={(e) => patchProfile('slug', e.target.value.replace(/\s/g, '-').toLowerCase())}
-                    />
-                  </div>
-                </fieldset>
-
-                <hr className="my-6 border-line" />
-
-                <fieldset className="space-y-4">
-                  <legend className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">Contact</legend>
-                  <Field
-                    label="Phone"
-                    prefix="+91"
-                    inputMode="numeric"
-                    value={draft.phone ?? ''}
-                    onChange={(e) => patchProfile('phone', normalizeIndianPhoneInput(e.target.value))}
-                  />
-                  <label className="flex items-center gap-2 text-sm font-medium">
-                    <input
-                      type="checkbox"
-                      checked={whatsappSameAsPhone}
-                      onChange={(e) => setWhatsappSameAsPhone(e.target.checked)}
-                    />
-                    Same as phone
-                  </label>
-                  <Field
-                    label="WhatsApp"
-                    prefix="+91"
-                    inputMode="numeric"
-                    disabled={whatsappSameAsPhone}
-                    value={draft.whatsappPhone ?? ''}
-                    onChange={(e) => patchProfile('whatsappPhone', normalizeIndianPhoneInput(e.target.value))}
-                  />
-                  <Field
-                    label="Email"
-                    type="email"
-                    value={draft.email ?? ''}
-                    onChange={(e) => patchProfile('email', e.target.value)}
-                  />
-                </fieldset>
-
-                <hr className="my-6 border-line" />
-
-                <fieldset className="space-y-4">
-                  <legend className="text-xs font-semibold uppercase tracking-[0.08em] text-muted">About & images</legend>
-                  <label className="block text-sm">
-                    <span className="mb-1 block font-semibold">Bio</span>
-                    <textarea
-                      className="w-full min-h-[6rem] rounded-[10px] border border-[#CBD5E1] px-3 py-2 text-sm"
-                      maxLength={160}
-                      rows={3}
-                      value={draft.bio ?? ''}
-                      onChange={(e) => patchProfile('bio', e.target.value)}
-                    />
-                    <span className="mt-1 block text-xs text-muted">{(draft.bio ?? '').length}/160</span>
-                  </label>
-                  <div className="grid gap-4 sm:grid-cols-2">
-                    <ImageUrlDropZone
-                      label="Profile photo"
-                      value={draft.profileImageUrl ?? ''}
-                      onChange={(url) => patchProfile('profileImageUrl', url)}
-                      aspectClass="aspect-square max-h-40"
-                    />
-                    <ImageUrlDropZone
-                      label="Cover image"
-                      value={draft.coverImageUrl ?? ''}
-                      onChange={(url) => patchProfile('coverImageUrl', url)}
-                      aspectClass="aspect-[2.8/1]"
-                    />
-                  </div>
-                </fieldset>
-                <FormSaveBar
-                  className="mt-6"
-                  pristine={pristine}
-                  busy={saving}
-                  helper="Changes apply to your public card immediately after save."
-                  onDiscard={() => {
-                    if (!hub || !savedSnapshot) return;
-                    setHub({ ...hub, profile: JSON.parse(savedSnapshot) as Hub['profile'] });
-                  }}
-                  onSave={() => void saveProfile()}
-                  saveLabel="Save card"
-                />
-              </form>
-
-              <div className="rounded-2xl border border-line bg-white p-5">
-                <p className="text-xs font-semibold uppercase tracking-wide text-muted">Links</p>
-                <ul className="mt-3 space-y-2">
-                  {hub.links.map((link) => (
-                    <li
-                      key={link.id}
-                      className="flex items-center justify-between gap-2 rounded-xl border border-line px-3 py-2 text-sm"
-                    >
-                      <span>
-                        <span className="font-semibold">{link.label}</span>
-                        <span className="ml-2 text-xs text-muted">{link.type}</span>
-                      </span>
-                      <button
-                        type="button"
-                        onClick={() => void removeLink(link.id)}
-                        className="rounded-lg p-1 text-muted hover:bg-red-50 hover:text-red-700"
-                        aria-label="Remove link"
-                      >
-                        <Trash2 className="h-4 w-4" />
-                      </button>
-                    </li>
-                  ))}
-                </ul>
-                <div className="mt-4 grid gap-2 sm:grid-cols-[8rem_1fr_1fr_auto]">
-                  <select
-                    className="rounded-xl border border-line px-2 py-2 text-sm"
-                    value={newLink.type}
-                    onChange={(e) =>
-                      setNewLink((prev) => ({
-                        ...prev,
-                        type: e.target.value as (typeof LINK_TYPES)[number],
-                      }))
-                    }
-                  >
-                    {LINK_TYPES.map((t) => (
-                      <option key={t} value={t}>
-                        {t}
-                      </option>
-                    ))}
-                  </select>
-                  <input
-                    placeholder="Label"
-                    className="rounded-xl border border-line px-3 py-2 text-sm"
-                    value={newLink.label}
-                    onChange={(e) => setNewLink((p) => ({ ...p, label: e.target.value }))}
-                  />
-                  <input
-                    placeholder="https://…"
-                    className="rounded-xl border border-line px-3 py-2 text-sm"
-                    value={newLink.url}
-                    onChange={(e) => setNewLink((p) => ({ ...p, url: e.target.value }))}
-                  />
-                  <button
-                    type="button"
-                    onClick={() => void addLink()}
-                    className="inline-flex items-center justify-center gap-1 rounded-xl border border-line px-3 py-2 text-sm font-semibold"
-                  >
-                    <Plus className="h-4 w-4" />
-                    Add
-                  </button>
-                </div>
-              </div>
-
-              <div className="rounded-2xl border border-line bg-white p-5">
-                <p className="font-bold">Leads ({hub.leadCount})</p>
-                {leads.length === 0 ? (
-                  <EmptyState
-                    icon={<Plus className="h-5 w-5" aria-hidden />}
-                    title="No leads yet"
-                    description="When a visitor taps Exchange on your card, their details show up here and in CRM."
-                    action={
-                      <Link to={CRM_BASE} className="text-sm font-semibold text-brand">Open CRM</Link>
-                    }
-                  />
-                ) : (
-                  <ul className="mt-3 space-y-2">
-                    {leads.map((lead) => (
-                      <li key={lead.id} className="rounded-xl border border-line px-3 py-2 text-sm">
-                        <p className="font-semibold">{lead.name}</p>
-                        <p className="text-muted">{lead.phone}</p>
-                        {lead.note ? <p className="mt-1">{lead.note}</p> : null}
-                      </li>
-                    ))}
-                  </ul>
-                )}
-              </div>
-            </div>
-
-            <div className="space-y-4 lg:sticky lg:top-6 lg:self-start">
-              <GuestPreviewHeading />
-              <ConnectCardShell profile={draft} links={hub.links} mode="preview" />
-            </div>
-          </div>
+          {leadsList}
+          {!pristine && saveBar}
         </>
-      ) : null}
+      ) : (
+        <div className="flex flex-wrap items-start gap-6">
+          <div className="flex min-w-0 flex-[2.4_1_560px] flex-col gap-6">
+            <div className="flex flex-col gap-4 rounded-xl border border-line bg-white p-5">
+              <Section title="Profile"><ProfileFields {...fields} share={share} /></Section>
+              <Section title="Contact">{contact}</Section>
+              <Section title="Photos" hint={PHOTO_HINT}>{photos}</Section>
+              <Section title="Links">{links}</Section>
+            </div>
+            {savedNote}
+            {saveBar}
+          </div>
+          <div className="min-w-0 flex-[1_1_300px] xl:sticky xl:top-6">
+            <Panel title="Live preview" subtitle="What your customers see" action={openIcon} className="[&>div:last-child]:pt-4">
+              <PhonePreview footer={false} className="[&>div]:h-[530px]">
+                <ConnectCardShell profile={draft} links={hub.links} mode="preview" compact />
+              </PhonePreview>
+            </Panel>
+          </div>
+        </div>
+      )}
+      {dialogs}
     </div>
   );
 }

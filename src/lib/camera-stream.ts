@@ -91,6 +91,26 @@ export async function requestQrCameraStream(): Promise<MediaStream> {
   return await tryOpenCamera([{ audio: false, video: true }]);
 }
 
+/** High-resolution stream for photographing a card, from a chosen camera when given. */
+export async function requestCardCameraStream(deviceId?: string): Promise<MediaStream> {
+  if (!hasCameraApi()) throw new Error('unsupported');
+  const source: MediaTrackConstraints = deviceId ? { deviceId: { exact: deviceId } } : { facingMode: { ideal: 'environment' } };
+  try {
+    return await tryOpenCamera([
+      { audio: false, video: { ...source, width: { ideal: 4096 }, height: { ideal: 2160 } } },
+      { audio: false, video: source },
+    ]);
+  } catch (err) {
+    if (deviceId || (err instanceof DOMException && err.name === 'NotAllowedError')) throw err;
+    return requestQrCameraStream();
+  }
+}
+
+export async function listCameras(): Promise<MediaDeviceInfo[]> {
+  const devices = (await navigator.mediaDevices?.enumerateDevices?.()) ?? [];
+  return devices.filter((d) => d.kind === 'videoinput' && d.deviceId);
+}
+
 export function cameraErrorMessage(err: unknown): string {
   if (err instanceof DOMException) {
     if (err.name === 'NotAllowedError') {

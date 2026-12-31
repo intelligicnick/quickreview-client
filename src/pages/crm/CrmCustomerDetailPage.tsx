@@ -1,290 +1,234 @@
-import { useMemo, useState } from 'react';
-import { Link, useParams } from 'react-router-dom';
-import { ContactActions } from '../../components/crm/ContactActions';
-import { CrmAvatar } from '../../components/crm/CrmAvatar';
-import { useCrmCreateDrawer } from '../../components/crm/CrmCreateDrawer';
-import { QuotationViewDrawer } from '../../components/crm/QuotationViewDrawer';
-import {
-  CrmPanel,
-  CrmSectionHeading,
-  CrmSubpage,
-  crmSecondaryLinkClass,
-} from '../../components/crm/CrmSubpage';
-import { Button } from '../../components/ui/Button';
-import { formatIndianPhone } from '../../lib/format-phone';
-import { formatInr, formatRelativeDay, formatShortDate } from '../../lib/crm/format';
-import { crmPath } from '../../lib/crm/paths';
+import { useState } from 'react';
+import { CalendarCheck, CalendarClock, Check, CircleCheck, FileText, History, IndianRupee, MessageCircle, NotebookPen, Pencil, Phone, Plus, ReceiptText, ShoppingBag, UserPlus, type LucideIcon } from 'lucide-react';
+import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useCrmActions } from '../../components/crm/CrmActions';
+import { useUnsavedGuard } from '../../components/crm/CrmForm';
+import { CrmNotice } from '../../components/crm/CrmNotice';
+import { BackLink, CustomerNotFound } from '../../components/crm/CrmSubpage';
+import { btnIcon, captionClass, ContactLinks, CrmAvatar, CrmList, CrmSection, DocPill, IconTile, QuietEmpty, stackClass, StagePill, TextAreaField, usePaged } from '../../components/crm/CrmUi';
+import { DocActions, DocAmount } from '../../components/crm/DocView';
+import { Button, IconButton, ListRow, MobileActionBar, MobileHeader, Panel, SplitLayout, StatTile, useIsMobile } from '../../components/ui';
 import { useCrm } from '../../lib/crm/context';
+import { formatFollowUpTime, formatInr, formatRelativeDay, formatShortDate, plural } from '../../lib/crm/format';
+import { crmPath, customerPath } from '../../lib/crm/paths';
 import { DEAL_STAGE_LABELS } from '../../lib/crm/terminology';
-import type { Activity, Quotation } from '../../lib/crm/types';
+import type { Activity, ActivityKind, Customer } from '../../lib/crm/types';
+import { customerMoney, docTitle, joinParts, openFollowUps } from '../../lib/crm/view';
+import { formatIndianPhone } from '../../lib/format-phone';
 
-const DOC_STATUS_CLASS: Record<string, string> = {
-  paid: 'bg-green-50 text-green-700',
-  sent: 'bg-amber-50 text-amber-800',
-  accepted: 'bg-green-50 text-green-700',
-  draft: 'bg-slate-100 text-slate-700',
-  cancelled: 'bg-red-50 text-red-700',
+const ICONS: Record<ActivityKind, LucideIcon> = {
+  enquiry: UserPlus, note: NotebookPen, call: Phone, follow_up: CalendarClock,
+  quotation: FileText, sale: ReceiptText, payment: IndianRupee, whatsapp: MessageCircle,
 };
 
+/** The amount sits on the right, so drop the copy the store writes into the text. */
+function activityText(a: Activity) {
+  if (a.amount == null || a.kind === 'note') return { title: a.title, detail: a.detail };
+  const money = `₹${a.amount.toLocaleString('en-IN')}`;
+  const title = a.title.endsWith(money) ? a.title.slice(0, -money.length).replace(/[\s·]+$/, '') || a.title : a.title;
+  return { title, detail: a.detail === money ? undefined : a.detail };
+}
+
 export function CrmCustomerDetailPage() {
-  const { customerId } = useParams();
-  const { openQuotation, openFollowUp, openSale, openPayment, openEditDocument } = useCrmCreateDrawer();
-  const { state, customerById, logCall, addNote } = useCrm();
+  const { customerId = '' } = useParams();
+  const customer = useCrm().customerById(customerId);
+  return customer ? <CustomerDetail key={customer.id} customer={customer} /> : <CustomerNotFound />;
+}
+
+function CustomerDetail({ customer }: { customer: Customer }) {
+  const { state, addNote, completeFollowUp } = useCrm();
+  const a = useCrmActions();
+  const navigate = useNavigate();
+  const mobile = useIsMobile();
   const [note, setNote] = useState('');
-  const [viewDocId, setViewDocId] = useState<string | null>(null);
+  useUnsavedGuard(Boolean(note.trim()));
 
-  const customer = customerId ? customerById(customerId) : undefined;
-  const activities = useMemo(
-    () =>
-      state.activities
-        .filter((a) => a.customerId === customerId)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [state.activities, customerId],
+  const id = customer.id;
+  const money = customerMoney(state, id);
+  const activities = state.activities.filter((x) => x.customerId === id).sort((x, y) => y.createdAt.localeCompare(x.createdAt));
+  const docs = state.quotations.filter((q) => q.customerId === id).sort((x, y) => y.createdAt.localeCompare(x.createdAt));
+  const next = openFollowUps(state).find((f) => f.customerId === id);
+  const { visible, more } = usePaged(activities, 20);
+  const editPath = `${customerPath(id)}/edit`;
+  const nextText = next ? joinParts([formatFollowUpTime(next.dueAt), next.reason]) : 'Nothing scheduled';
+
+  const markDone = () => {
+    if (!next) return;
+    completeFollowUp(next.id);
+    a.notify({ text: 'Follow-up marked as done.' });
+  };
+
+  const activity = (
+    <CrmSection title="Activity">
+      {activities.length ? (
+        <ul className="divide-y divide-line">
+          {visible.map((x) => {
+            const Icon = ICONS[x.kind] ?? History;
+            const { title, detail } = activityText(x);
+            return (
+              <li key={x.id} className="flex items-center gap-3 px-4 py-3 md:px-5">
+                <IconTile small><Icon /></IconTile>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold whitespace-pre-line">{title}</p>
+                  <p className={captionClass}>{joinParts([formatRelativeDay(x.createdAt), detail])}</p>
+                </div>
+                {x.amount != null && <p className="shrink-0 font-semibold tabular-nums">{formatInr(x.amount)}</p>}
+              </li>
+            );
+          })}
+        </ul>
+      ) : <QuietEmpty>Calls, notes and payments show here.</QuietEmpty>}
+      {more}
+    </CrmSection>
   );
 
-  const customerDocs = useMemo(
-    () =>
-      state.quotations
-        .filter((q) => q.customerId === customerId)
-        .sort((a, b) => b.createdAt.localeCompare(a.createdAt)),
-    [state.quotations, customerId],
+  const details = [['Email', customer.email], ['Customer type', customer.customerType]].filter(([, v]) => v);
+  const info = details.length > 0 && (
+    <Panel className="crm-snug" title="Details">
+      <dl className="flex flex-col gap-2">
+        {details.map(([k, v]) => <div key={k} className="flex justify-between gap-3"><dt className="text-muted">{k}</dt><dd className="min-w-0 text-right [overflow-wrap:anywhere]">{v}</dd></div>)}
+      </dl>
+    </Panel>
   );
 
-  const viewDoc = viewDocId ? customerDocs.find((d) => d.id === viewDocId) : undefined;
-
-  const nextFollowUp = state.followUps
-    .filter((f) => f.customerId === customerId && !f.completedAt)
-    .sort((a, b) => a.dueAt.localeCompare(b.dueAt))[0];
-
-  if (!customer) {
+  if (mobile) {
     return (
-      <CrmSubpage backTo={crmPath('customers')} backLabel="Customers" title="Customer">
-        <p className="text-sm text-muted">Customer not found.</p>
-      </CrmSubpage>
+      <div>
+        <MobileHeader title={customer.name} subtitle={joinParts([customer.company, DEAL_STAGE_LABELS[customer.status]])} back={crmPath('customers')}
+          actions={<IconButton variant="ghost" aria-label="Edit details" onClick={() => navigate(editPath)}><Pencil aria-hidden /></IconButton>} />
+        <div className={stackClass}>
+          <CrmNotice />
+          <div className="grid grid-cols-2 gap-2"><ContactLinks customer={customer} className="crm-tall" /></div>
+          <div className="grid grid-cols-2 gap-2">
+            <StatTile tone="green" icon={<CircleCheck />} label="Received" value={formatInr(money.received)} helper={`of ${formatInr(money.total)}`} />
+            <StatTile tone="amber" icon={<IndianRupee />} label="Still due" value={formatInr(money.due)} />
+          </div>
+          <Panel flush>
+            <div className="flex items-center gap-3 px-4 py-3">
+              {next ? (
+                <button type="button" className="min-h-11 min-w-0 flex-1 text-left" onClick={() => a.openFollowUp(id, { rescheduleId: next.id })}>
+                  <span className="block font-semibold">Next follow-up</span>
+                  <span className={`block ${captionClass}`}>{nextText}</span>
+                  <span className="block text-[13px]/[19px] font-semibold text-brand">Move</span>
+                </button>
+              ) : (
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">Next follow-up</p>
+                  <p className={captionClass}>{nextText}</p>
+                </div>
+              )}
+              {next
+                ? <Button size="sm" variant="secondary" onClick={markDone}><Check aria-hidden />Done</Button>
+                : <Button size="sm" variant="secondary" onClick={() => a.openFollowUp(id, { quickTomorrow: true })}><CalendarCheck aria-hidden />Tomorrow, 11 am</Button>}
+            </div>
+          </Panel>
+          {activity}
+          {docs.length > 0 && (
+            <CrmSection title="Quotes and invoices">
+              <CrmList>
+                {docs.map((d) => <ListRow key={d.id} onClick={() => a.viewDoc(d.id)} title={d.number} subtitle={docTitle(d)} trailing={<DocAmount doc={d} />} />)}
+              </CrmList>
+            </CrmSection>
+          )}
+          <Panel flush>
+            <CrmList>
+              <ListRow leading={<IconTile><IndianRupee /></IconTile>} title="Record payment" onClick={() => a.openPayment(id)} />
+              <ListRow leading={<IconTile><Plus /></IconTile>} title="Add sale" onClick={() => a.openSale(id)} />
+              <ListRow leading={<IconTile><NotebookPen /></IconTile>} title="Add note" onClick={() => a.openNote(id)} />
+            </CrmList>
+          </Panel>
+          {info}
+        </div>
+        <MobileActionBar hideNav><Button onClick={() => a.openQuotation(id)}><Plus aria-hidden />Create quotation</Button></MobileActionBar>
+      </div>
     );
   }
 
-  const id = customer.id;
-
-  function saveNote() {
-    if (!note.trim()) return;
-    addNote(id, note.trim());
-    setNote('');
-  }
-
-  const grouped = groupActivities(activities);
-  const subtitle = [customer.company, formatIndianPhone(customer.mobile)].filter(Boolean).join(' · ');
-
   return (
-    <CrmSubpage
-      backTo={crmPath('customers')}
-      backLabel="Customers"
-      title={customer.name}
-      description={subtitle || undefined}
-      actions={
-        <Link
-          to={crmPath(`customers/${customer.id}/edit`)}
-          className="inline-flex min-h-10 items-center justify-center rounded-[10px] border border-line bg-white px-4 text-sm font-semibold text-ink hover:bg-surface-2"
-        >
-          Edit details
-        </Link>
-      }
-    >
-      <QuotationViewDrawer
-        open={viewDocId != null}
-        doc={viewDoc ?? null}
-        customer={customer}
-        state={state}
-        onClose={() => setViewDocId(null)}
-      />
-
-      <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_17.5rem] lg:items-start">
-        <CrmPanel className="lg:col-start-1 lg:row-start-1">
-          <div className="flex flex-col gap-4 sm:flex-row sm:items-start sm:justify-between">
-            <div className="flex min-w-0 gap-3">
-              <CrmAvatar name={customer.name} className="!h-12 !w-12 text-base" />
-              <div className="min-w-0">
-                <p className="font-display text-lg font-bold text-ink">{customer.name}</p>
-                {customer.company ? <p className="text-sm text-muted">{customer.company}</p> : null}
-                <p className="mt-0.5 text-sm tabular-nums text-muted">{formatIndianPhone(customer.mobile)}</p>
-              </div>
-            </div>
-            <div className="grid shrink-0 grid-cols-2 gap-2 text-sm sm:w-52">
-              <div className="rounded-xl border border-line bg-paper px-3 py-2">
-                <CrmSectionHeading>Status</CrmSectionHeading>
-                <p className="mt-1 font-semibold text-ink">{DEAL_STAGE_LABELS[customer.status]}</p>
-              </div>
-              <div className="rounded-xl border border-line bg-paper px-3 py-2">
-                <CrmSectionHeading>Follow-up</CrmSectionHeading>
-                <p className="mt-1 font-semibold text-ink">
-                  {nextFollowUp ? formatShortDate(nextFollowUp.dueAt) : '—'}
-                </p>
-              </div>
-            </div>
+    <div className={stackClass}>
+      <BackLink to={crmPath('customers')} label="Customers" />
+      <header className="flex flex-wrap items-center gap-4">
+        <CrmAvatar name={customer.name} size="lg" />
+        <div className="min-w-0 flex-[1_1_260px]">
+          <div className="flex flex-wrap items-center gap-2.5">
+            <h1 className="text-2xl/8 font-semibold tracking-[-0.02em]">{customer.name}</h1>
+            <StagePill stage={customer.status} />
           </div>
-          <div className="mt-4 border-t border-line pt-4">
-            <ContactActions mobile={customer.mobile} name={customer.name} onCall={() => logCall(customer.id)} />
+          <p className="text-muted">{joinParts([customer.company, formatIndianPhone(customer.mobile)])}</p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <ContactLinks customer={customer} />
+          <Link to={editPath} className="ui-btn"><Pencil aria-hidden className={btnIcon} />Edit details</Link>
+          <Button onClick={() => a.openQuotation(id)}><Plus aria-hidden />Create quotation</Button>
+        </div>
+      </header>
+      <CrmNotice />
+      <div className="grid grid-cols-3 gap-2">
+        <StatTile tone="blue" icon={<ShoppingBag />} label="Total sales" value={formatInr(money.total)} helper={plural(money.orders, 'order')} />
+        <StatTile tone="green" icon={<CircleCheck />} label="Received" value={formatInr(money.received)} helper={plural(money.payments, 'payment')} />
+        <StatTile tone="amber" icon={<IndianRupee />} label="Still due" value={formatInr(money.due)}
+          helper={money.due > 0 ? 'Record a payment when it arrives' : 'Nothing due'} />
+      </div>
+      <SplitLayout aside={<>
+        <Panel className="crm-snug" title="Next follow-up" subtitle={nextText}>
+          <div className="flex flex-wrap items-center gap-2">
+            {next ? <>
+              <Button variant="secondary" onClick={markDone}><Check aria-hidden />Done</Button>
+              <Button variant="secondary" onClick={() => a.openFollowUp(id, { rescheduleId: next.id })}><CalendarClock aria-hidden />Move</Button>
+              <Button variant="ghost" onClick={() => a.openFollowUp(id)}>Add another</Button>
+            </> : <>
+              <Button variant="secondary" onClick={() => a.openFollowUp(id, { quickTomorrow: true })}><CalendarCheck aria-hidden />Tomorrow, 11 am</Button>
+              <Button variant="ghost" onClick={() => a.openFollowUp(id)}>Pick a time</Button>
+            </>}
           </div>
-        </CrmPanel>
-
-        <aside className="lg:sticky lg:top-4 lg:col-start-2 lg:row-span-2 lg:row-start-1 lg:self-start">
-          <CrmPanel className="space-y-3 !p-4 sm:!p-5">
-            <h2 className="font-display text-base font-semibold text-ink">Quick actions</h2>
-            <button
-              type="button"
-              onClick={() => openQuotation(customer.id)}
-              className="btn-gradient flex min-h-11 w-full items-center justify-center rounded-[10px] px-4 text-sm font-semibold"
-            >
-              Create quotation
-            </button>
-            <button type="button" onClick={() => openFollowUp(customer.id)} className={crmSecondaryLinkClass}>
-              Add follow-up
-            </button>
-            <button
-              type="button"
-              onClick={() => openFollowUp(customer.id, { quickTomorrow: true })}
-              className="w-full rounded-[10px] border border-dashed border-line px-4 py-2.5 text-sm text-muted hover:bg-surface-2"
-            >
-              Tomorrow 11 AM
-            </button>
-            <button type="button" onClick={() => openSale(customer.id)} className={crmSecondaryLinkClass}>
-              Add sale
-            </button>
-            <button type="button" onClick={() => openPayment(customer.id)} className={crmSecondaryLinkClass}>
-              Record payment
-            </button>
-            <hr className="border-line" />
-            <textarea
-              className="field min-h-[4.5rem] text-sm"
-              placeholder="Quick note…"
-              rows={3}
-              value={note}
-              onChange={(e) => setNote(e.target.value)}
-            />
-            <Button type="button" className="w-full" variant="secondary" onClick={saveNote} disabled={!note.trim()}>
-              Save note
-            </Button>
-          </CrmPanel>
-        </aside>
-
-        <CrmPanel className="min-w-0 lg:col-start-1 lg:row-start-2">
-          <div className="grid gap-6 lg:grid-cols-2 lg:gap-8">
-            <section className="min-w-0 space-y-2">
-              <CrmSectionHeading>Quotes & invoices</CrmSectionHeading>
-              {customerDocs.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-line py-6 text-center text-sm text-muted">
-                  No documents yet.
-                </p>
-              ) : (
-                <ul className="divide-y divide-line rounded-xl border border-line bg-paper">
-                  {customerDocs.slice(0, 8).map((q) => (
-                    <CustomerDocRow
-                      key={q.id}
-                      doc={q}
-                      onView={() => setViewDocId(q.id)}
-                      onEdit={() => openEditDocument(q.id)}
-                    />
-                  ))}
-                </ul>
-              )}
-            </section>
-
-            <section className="min-w-0 space-y-2">
-              <CrmSectionHeading>Activity</CrmSectionHeading>
-              {activities.length === 0 ? (
-                <p className="rounded-xl border border-dashed border-line py-6 text-center text-sm text-muted">
-                  Calls, notes, and payments show here.
-                </p>
-              ) : (
-                <div className="max-h-[min(28rem,60vh)] space-y-3 overflow-y-auto pr-0.5 lg:max-h-none lg:overflow-visible">
-                  {Object.entries(grouped).map(([day, rows]) => (
-                    <div key={day}>
-                      <p className="text-xs font-semibold text-muted">{day}</p>
-                      <ul className="mt-1.5 divide-y divide-line rounded-xl border border-line bg-paper">
-                        {rows.map((a) => (
-                          <ActivityRow key={a.id} activity={a} />
-                        ))}
-                      </ul>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </section>
+        </Panel>
+        <Panel className="crm-snug" title="Record">
+          <div className="flex flex-wrap gap-2">
+            <Button variant="secondary" className="flex-1 whitespace-nowrap" onClick={() => a.openSale(id)}><Plus aria-hidden />Add sale</Button>
+            <Button variant="secondary" className="flex-1 whitespace-nowrap" onClick={() => a.openPayment(id)}><IndianRupee aria-hidden />Record payment</Button>
           </div>
-        </CrmPanel>
-      </div>
-    </CrmSubpage>
+        </Panel>
+        <Panel>
+          <form className="flex flex-col gap-4" onSubmit={(e) => {
+            e.preventDefault();
+            if (!note.trim()) return;
+            addNote(id, note.trim());
+            setNote('');
+            a.notify({ text: 'Note saved.' });
+          }}>
+            <TextAreaField label="Quick note" placeholder="What did you talk about?" value={note} onChange={(e) => setNote(e.target.value)} />
+            <Button type="submit" variant="secondary" className="self-end" disabled={!note.trim()}>Save note</Button>
+          </form>
+        </Panel>
+        {info}
+      </>}>
+        {activity}
+        {docs.length ? (
+          <Panel flush title="Quotes and invoices">
+            <ul className="divide-y divide-line">
+              {docs.map((d) => (
+                <li key={d.id} className="flex flex-wrap items-center gap-3 px-5 py-3">
+                  <button type="button" onClick={() => a.viewDoc(d.id)} className="group flex min-w-0 flex-[1_1_180px] items-center gap-3 text-left">
+                    <IconTile small>{d.documentType === 'invoice' ? <ReceiptText /> : <FileText />}</IconTile>
+                    <span className="min-w-0">
+                      <span className="block font-semibold group-hover:underline">{d.number} · {docTitle(d)}</span>
+                      <span className={`block ${captionClass}`}>{formatShortDate(d.createdAt)}</span>
+                    </span>
+                  </button>
+                  <DocPill doc={d} />
+                  <span className="font-semibold tabular-nums">{formatInr(d.total)}</span>
+                  <DocActions doc={d} customer={customer} ghost />
+                </li>
+              ))}
+            </ul>
+          </Panel>
+        ) : (
+          <section className="flex flex-col gap-1.5 rounded-xl border border-line bg-white p-5">
+            <h2 className="text-base/[23px] font-semibold">Quotes and invoices</h2>
+            <p className="text-muted">No documents yet. Quotations you create for {customer.name} will be listed here.</p>
+          </section>
+        )}
+      </SplitLayout>
+    </div>
   );
-}
-
-function CustomerDocRow({
-  doc,
-  onView,
-  onEdit,
-}: {
-  doc: Quotation;
-  onView: () => void;
-  onEdit: () => void;
-}) {
-  const line =
-    doc.lines.length > 1
-      ? `${doc.lines.length} items · ${doc.lines[0]?.name ?? ''}`
-      : (doc.lines[0]?.name ?? (doc.documentType === 'invoice' ? 'Invoice' : 'Quotation'));
-  const canEdit = !(doc.documentType === 'invoice' && doc.status === 'paid');
-  const statusLabel =
-    doc.documentType === 'invoice' && doc.status === 'paid'
-      ? 'Paid'
-      : doc.documentType === 'invoice'
-        ? 'Unpaid'
-        : doc.status.charAt(0).toUpperCase() + doc.status.slice(1);
-
-  return (
-    <li className="flex flex-wrap items-center gap-x-3 gap-y-1 px-3 py-2.5 text-sm sm:flex-nowrap">
-      <p className="w-20 shrink-0 font-semibold text-ink">{doc.number}</p>
-      <p className="min-w-0 flex-1 truncate text-muted">{line}</p>
-      <span
-        className={`hidden shrink-0 rounded-full px-2 py-0.5 text-[10px] font-semibold capitalize md:inline ${DOC_STATUS_CLASS[doc.status] ?? 'bg-slate-100 text-slate-700'}`}
-      >
-        {statusLabel}
-      </span>
-      <p className="hidden shrink-0 text-xs text-muted lg:inline">{formatShortDate(doc.createdAt)}</p>
-      <p className="shrink-0 font-display text-sm font-bold tabular-nums">{formatInr(doc.total)}</p>
-      <div className="flex shrink-0 gap-1">
-        <Button type="button" variant="secondary" size="sm" onClick={onView}>
-          View
-        </Button>
-        {canEdit ? (
-          <Button type="button" variant="secondary" size="sm" onClick={onEdit}>
-            Edit
-          </Button>
-        ) : null}
-      </div>
-    </li>
-  );
-}
-
-function ActivityRow({ activity: a }: { activity: Activity }) {
-  const amountInTitle = a.amount != null && a.title.includes('₹');
-
-  return (
-    <li className="flex items-start justify-between gap-3 px-3 py-2.5 text-sm">
-      <div className="min-w-0">
-        <p className="font-medium leading-snug text-ink">{a.title}</p>
-        {a.detail ? <p className="mt-0.5 text-xs text-muted">{a.detail}</p> : null}
-      </div>
-      {a.amount != null && !amountInTitle ? (
-        <p className="shrink-0 font-semibold tabular-nums text-ink">{formatInr(a.amount)}</p>
-      ) : null}
-    </li>
-  );
-}
-
-function groupActivities(activities: Activity[]): Record<string, Activity[]> {
-  const out: Record<string, Activity[]> = {};
-  for (const a of activities) {
-    const key = formatRelativeDay(a.createdAt);
-    if (!out[key]) out[key] = [];
-    out[key].push(a);
-  }
-  return out;
 }

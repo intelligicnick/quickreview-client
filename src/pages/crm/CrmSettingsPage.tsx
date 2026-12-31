@@ -1,8 +1,9 @@
 import { useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
 import { Download, Upload } from 'lucide-react';
-import { CrmPanel, CrmSectionHeading, CrmSubpage } from '../../components/crm/CrmSubpage';
-import { Button } from '../../components/ui/Button';
+import { Link } from 'react-router-dom';
+import { CrmMoreSubpage } from '../../components/crm/CrmSubpage';
+import { captionClass, linkClass } from '../../components/crm/CrmUi';
+import { Alert, Button, ConfirmDialog, Panel } from '../../components/ui';
 import { useCrm } from '../../lib/crm/context';
 import { crmPath } from '../../lib/crm/paths';
 import { migrateState, saveState } from '../../lib/crm/store';
@@ -12,6 +13,8 @@ export function CrmSettingsPage() {
   const { workspaceId, state, serverBacked } = useCrm();
   const fileRef = useRef<HTMLInputElement>(null);
   const [importError, setImportError] = useState<string | null>(null);
+  const [pending, setPending] = useState<CrmState | null>(null);
+  const name = state.profile?.businessName ?? 'this business';
 
   function exportBackup() {
     const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
@@ -23,89 +26,65 @@ export function CrmSettingsPage() {
     URL.revokeObjectURL(url);
   }
 
-  function onImportFile(file: File | undefined) {
+  async function onImportFile(file: File | undefined) {
     setImportError(null);
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
-      try {
-        const parsed = { ...state, ...JSON.parse(String(reader.result)) } as CrmState;
-        migrateState(parsed);
-        saveState(workspaceId, parsed);
-        window.location.reload();
-      } catch {
-        setImportError('That file is not valid Quick CRM backup JSON.');
-      }
-    };
-    reader.readAsText(file);
+    try {
+      const raw: unknown = JSON.parse(await file.text());
+      if (!raw || typeof raw !== 'object' || Array.isArray(raw)) throw new Error('Invalid backup');
+      const parsed = { ...state, ...raw } as CrmState;
+      migrateState(parsed);
+      setPending(parsed);
+    } catch {
+      setImportError('That file isn’t a valid CRM backup. Choose a JSON file exported from CRM.');
+    }
+  }
+
+  function restore() {
+    if (!pending) return;
+    try {
+      saveState(workspaceId, pending);
+      window.location.reload();
+    } catch {
+      setPending(null);
+      setImportError('The backup couldn’t be restored on this device.');
+    }
   }
 
   return (
-    <CrmSubpage backTo={crmPath('more')} backLabel="More" title="Settings">
-      <div
-        className={`rounded-2xl border p-4 text-sm ${serverBacked ? 'border-line bg-surface-2 text-body' : 'border-amber-line bg-amber-50 text-amber-900'}`}
-        role="status"
-      >
-        <p className="font-semibold">
-          {serverBacked ? 'CRM syncs to your business account' : 'CRM data stays on this browser'}
-        </p>
-        <p className={`mt-1 ${serverBacked ? 'text-muted' : 'text-amber-800'}`}>
-          {serverBacked ? (
-            <>
-              Data for{' '}
-              <span className="font-medium">{state.profile?.businessName ?? 'this business'}</span> is saved securely on
-              the server when Quick CRM is active. Export JSON anytime for an offline backup.
-            </>
-          ) : (
-            <>
-              Customers, quotes, and invoices for{' '}
-              <span className="font-medium">{state.profile?.businessName ?? 'this workspace'}</span> are stored under
-              local storage on this device. Select a business with an active Quick CRM plan to enable cloud sync.
-            </>
-          )}
+    <CrmMoreSubpage title="Settings">
+      <div className="flex flex-col gap-4 md:max-w-2xl md:gap-6">
+        <Alert variant={serverBacked ? 'info' : 'warning'}>
+          {serverBacked
+            ? `CRM data for ${name} is saved to your business account.`
+            : `CRM data for ${name} is stored only in this browser. Select a business with an active CRM plan to sync it.`}
+        </Alert>
+        <Panel flush>
+          <dl className="divide-y divide-line">
+            <div className="flex justify-between gap-4 px-4 py-3 md:px-5"><dt className="text-muted">Currency</dt><dd className="font-medium">INR (₹)</dd></div>
+            <div className="flex justify-between gap-4 px-4 py-3 md:px-5"><dt className="text-muted">Follow-up notifications</dt><dd className="font-medium">Coming soon</dd></div>
+          </dl>
+        </Panel>
+        <Panel title="Backup and restore" subtitle="Download a JSON copy of your CRM data or restore from a file.">
+          <div className="flex flex-col gap-3">
+            <div className="flex flex-wrap gap-2">
+              <Button variant="secondary" onClick={exportBackup}><Download aria-hidden />Export JSON</Button>
+              <Button variant="secondary" onClick={() => fileRef.current?.click()}><Upload aria-hidden />Import JSON</Button>
+              <input ref={fileRef} type="file" accept="application/json,.json" hidden aria-label="Backup file"
+                onChange={(e) => { void onImportFile(e.target.files?.[0]); e.target.value = ''; }} />
+            </div>
+            {importError && <Alert variant="error">{importError}</Alert>}
+          </div>
+        </Panel>
+        <p className={captionClass}>
+          See the details from your setup in <Link to={crmPath('business')} className={linkClass}>Business profile</Link>.
         </p>
       </div>
-
-      <CrmPanel className="space-y-4 text-sm">
-        <div>
-          <CrmSectionHeading>Currency</CrmSectionHeading>
-          <p className="mt-2 text-muted">INR (₹)</p>
-        </div>
-        <hr className="border-line" />
-        <div>
-          <CrmSectionHeading>Notifications</CrmSectionHeading>
-          <p className="mt-2 text-muted">Follow-up reminders — coming soon</p>
-        </div>
-      </CrmPanel>
-
-      <CrmPanel className="space-y-4">
-        <CrmSectionHeading>Backup & restore</CrmSectionHeading>
-        <p className="text-sm text-muted">Download a JSON copy of this workspace or restore from a file.</p>
-        <div className="flex flex-col gap-2 sm:flex-row">
-          <Button type="button" variant="secondary" className="w-full sm:w-auto" onClick={exportBackup}>
-            <Download className="h-4 w-4" aria-hidden />
-            Export JSON
-          </Button>
-          <Button type="button" variant="secondary" className="w-full sm:w-auto" onClick={() => fileRef.current?.click()}>
-            <Upload className="h-4 w-4" aria-hidden />
-            Import JSON
-          </Button>
-          <input
-            ref={fileRef}
-            type="file"
-            accept="application/json,.json"
-            className="hidden"
-            onChange={(e) => onImportFile(e.target.files?.[0])}
-          />
-        </div>
-        {importError ? <p className="text-sm text-red-700">{importError}</p> : null}
-        <p className="text-xs text-muted">
-          <Link to={crmPath('business')} className="font-semibold text-brand">
-            Business profile
-          </Link>{' '}
-          — view onboarding details.
-        </p>
-      </CrmPanel>
-    </CrmSubpage>
+      <ConfirmDialog open={Boolean(pending)} title="Restore this backup?" confirmLabel="Restore" onConfirm={restore} onClose={() => setPending(null)}>
+        {serverBacked
+          ? 'The backup is restored to your account only if your CRM is empty. Otherwise your current data is kept.'
+          : 'This replaces the CRM data stored in this browser.'}
+      </ConfirmDialog>
+    </CrmMoreSubpage>
   );
 }

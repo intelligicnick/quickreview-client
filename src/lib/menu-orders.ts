@@ -61,15 +61,21 @@ export async function submitPublicMenuOrder(
     lines: MenuCartLine[];
     note?: string;
     guestMobile?: string;
+    tableToken?: string;
+    guestSessionKey?: string;
+    idempotencyKey?: string;
   },
-): Promise<MenuOrder> {
-  return api<MenuOrder>(`/api/public/menu/${encodeURIComponent(slug)}/orders`, {
+): Promise<MenuOrder & { guestSessionKey?: string }> {
+  return api(`/api/public/menu/${encodeURIComponent(slug)}/orders`, {
     method: 'POST',
     auth: false,
     body: {
       lines: cartLinesToOrderPayload(input.lines),
       note: input.note,
       guestMobile: input.guestMobile,
+      tableToken: input.tableToken,
+      guestSessionKey: input.guestSessionKey,
+      idempotencyKey: input.idempotencyKey,
     },
   });
 }

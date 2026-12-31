@@ -1,129 +1,69 @@
-import { useEffect, useMemo } from 'react';
-import { Link, useSearchParams } from 'react-router-dom';
-import { CrmAvatar } from '../../components/crm/CrmAvatar';
-import { EmptyState } from '../../components/crm/EmptyState';
-import { Button } from '../../components/ui/Button';
-import { StatTile } from '../../components/ui/StatTile';
-import { formatFollowUpGroupHeading, isBeforeToday, isToday } from '../../lib/crm/format';
-import { whatsAppHref, telHref } from '../../lib/crm/whatsapp';
+import { useEffect, useState } from 'react';
+import { CalendarClock, Plus } from 'lucide-react';
+import { useSearchParams } from 'react-router-dom';
+import { useCrmActions } from '../../components/crm/CrmActions';
+import { CrmTabPage } from '../../components/crm/CrmSubpage';
+import { cardClass, FilterBar, stackClass, usePaged } from '../../components/crm/CrmUi';
+import { FollowUpHeading, FollowUpItem } from '../../components/crm/FollowUpItem';
+import { Button, EmptyState, IconButton, useIsMobile } from '../../components/ui';
 import { useCrm } from '../../lib/crm/context';
+import { startOfDay } from '../../lib/crm/format';
 import type { FollowUp } from '../../lib/crm/types';
+import { followUpBucket, type FollowUpBucket } from '../../lib/crm/view';
 
-function bucket(fu: FollowUp): 'today' | 'overdue' | 'upcoming' {
-  if (fu.completedAt) return 'upcoming';
-  if (isToday(fu.dueAt)) return 'today';
-  if (isBeforeToday(fu.dueAt)) return 'overdue';
-  return 'upcoming';
-}
+const BUCKETS: { id: FollowUpBucket; label: string; empty: string }[] = [
+  { id: 'overdue', label: 'Overdue', empty: 'Nothing overdue' },
+  { id: 'today', label: 'Today', empty: 'Nothing due today' },
+  { id: 'upcoming', label: 'Upcoming', empty: 'No upcoming follow-ups' },
+  { id: 'done', label: 'Done', empty: 'No completed follow-ups' },
+];
 
 export function CrmFollowUpsPage() {
-  const { state, customerById, completeFollowUp, logCall } = useCrm();
+  const { state, customerById, completeFollowUp } = useCrm();
+  const { openFollowUp } = useCrmActions();
+  const mobile = useIsMobile();
   const [params] = useSearchParams();
+  const completeId = params.get('complete');
+  useEffect(() => { if (completeId) completeFollowUp(completeId); }, [completeId, completeFollowUp]);
 
-  useEffect(() => {
-    const id = params.get('complete');
-    if (id) completeFollowUp(id);
-  }, [params, completeFollowUp]);
+  const all = state.followUps.filter((f) => customerById(f.customerId));
+  const inBucket = (id: FollowUpBucket) => all.filter((f) => followUpBucket(f) === id);
+  const [bucket, setBucket] = useState<FollowUpBucket>(() => BUCKETS.slice(0, 3).find((b) => inBucket(b.id).length)?.id ?? 'today');
+  const when = (f: FollowUp) => f.completedAt ?? f.dueAt;
+  const list = inBucket(bucket).sort((a, b) => (bucket === 'done' ? when(b).localeCompare(when(a)) : a.dueAt.localeCompare(b.dueAt)));
+  const { visible, more } = usePaged(list, 30);
 
-  const open = useMemo(
-    () =>
-      state.followUps
-        .filter((f) => !f.completedAt)
-        .sort((a, b) => new Date(a.dueAt).getTime() - new Date(b.dueAt).getTime()),
-    [state.followUps],
-  );
-
-  const doneCount = state.followUps.filter((f) => f.completedAt).length;
-  const overdue = open.filter((f) => bucket(f) === 'overdue').length;
-  const today = open.filter((f) => bucket(f) === 'today').length;
-  const upcoming = open.filter((f) => !isToday(f.dueAt) && !isBeforeToday(f.dueAt)).length;
-
-  const groups = useMemo(() => {
-    const map = new Map<string, FollowUp[]>();
-    for (const fu of open) {
-      const key = formatFollowUpGroupHeading(fu.dueAt);
-      const list = map.get(key) ?? [];
-      list.push(fu);
-      map.set(key, list);
-    }
-    return [...map.entries()];
-  }, [open]);
+  const groups = new Map<number, FollowUp[]>();
+  for (const f of visible) {
+    const day = startOfDay(new Date(when(f))).getTime();
+    groups.set(day, [...(groups.get(day) ?? []), f]);
+  }
+  const canAdd = state.customers.length > 0;
 
   return (
-    <div className="space-y-4">
-      <div className="grid grid-cols-2 gap-2 lg:grid-cols-4">
-        <StatTile compact label="Overdue" value={overdue} accentClassName={overdue > 0 ? 'text-red-700' : undefined} />
-        <StatTile compact label="Today" value={today} />
-        <StatTile compact label="Upcoming" value={upcoming} accentClassName={upcoming > 0 ? 'text-brand' : undefined} />
-        <StatTile compact label="Done" value={doneCount} accentClassName={doneCount > 0 ? 'text-green-700' : undefined} />
+    <CrmTabPage title="Follow-ups" mobileActions={canAdd && <IconButton variant="ghost" aria-label="Add follow-up" onClick={() => openFollowUp()}><Plus aria-hidden /></IconButton>}>
+      <div className="flex flex-wrap items-center justify-between gap-3 max-md:flex-col max-md:flex-nowrap max-md:items-stretch">
+        <FilterBar label="Follow-up status" value={bucket} onChange={setBucket}
+          options={BUCKETS.map((b) => ({ id: b.id, label: `${b.label} ${inBucket(b.id).length}` }))} />
+        {!mobile && canAdd && list.length > 0 && <Button variant="secondary" onClick={() => openFollowUp()}><Plus aria-hidden />Add follow-up</Button>}
       </div>
-
-      {open.length === 0 ? (
-        <EmptyState
-          title="No follow-ups scheduled"
-          description="Add a follow-up from a customer profile or after sending a quotation."
-          action={
-            <Link to="/app/quickcrm/customers" className="btn-gradient w-full">Open customers</Link>
-          }
-        />
+      {list.length === 0 ? (
+        <EmptyState icon={<CalendarClock />} title={BUCKETS.find((b) => b.id === bucket)!.empty}
+          description={bucket === 'done' ? 'Follow-ups you mark as done show here.' : 'Add a follow-up to remember when to get in touch with a customer.'}
+          action={canAdd && bucket !== 'done' && <Button variant="secondary" onClick={() => openFollowUp()}>Add follow-up</Button>} />
       ) : (
-        <div className="space-y-6">
-          {groups.map(([heading, items]) => (
-            <section key={heading}>
-              <h2 className="text-[11px] font-semibold uppercase tracking-[0.08em] text-muted">{heading}</h2>
-              <ul className="mt-2 grid gap-2 lg:grid-cols-2">
-                {items.map((fu) => {
-                  const customer = customerById(fu.customerId);
-                  if (!customer) return null;
-                  return (
-                    <li
-                      key={fu.id}
-                      className="flex flex-col gap-2 rounded-xl border border-line bg-white p-2.5 sm:flex-row sm:items-center sm:justify-between"
-                    >
-                      <div className="flex min-w-0 gap-2">
-                        <CrmAvatar name={customer.name} className="!h-8 !w-8 text-[11px]" />
-                        <div className="min-w-0">
-                          <p className="truncate text-sm font-semibold text-ink">{customer.name}</p>
-                          <p className="truncate text-[11px] text-muted">
-                            {fu.reason}
-                            {customer.company ? ` · ${customer.company}` : ''}
-                          </p>
-                        </div>
-                      </div>
-                      <div className="flex flex-wrap gap-1.5">
-                        <a
-                          href={telHref(customer.mobile)}
-                          onClick={() => logCall(customer.id)}
-                          className="inline-flex min-h-8 items-center justify-center rounded-[10px] border border-line px-2.5 text-xs font-semibold text-ink hover:bg-line-soft"
-                        >
-                          Call
-                        </a>
-                        <a
-                          href={whatsAppHref(customer.mobile, `Hi ${customer.name}, ${fu.reason}`)}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="inline-flex min-h-8 items-center justify-center rounded-[10px] border border-line px-2.5 text-xs font-semibold text-ink hover:bg-line-soft"
-                        >
-                          WA
-                        </a>
-                        <Link
-                          to={`/app/quickcrm/follow-ups/new?customer=${customer.id}&reschedule=${fu.id}`}
-                          className="inline-flex min-h-8 items-center justify-center rounded-[10px] border border-line px-2.5 text-xs font-semibold text-ink hover:bg-line-soft"
-                        >
-                          Move
-                        </Link>
-                        <Button type="button" variant="dark" size="sm" onClick={() => completeFollowUp(fu.id)}>
-                          Done
-                        </Button>
-                      </div>
-                    </li>
-                  );
-                })}
+        <div className={mobile ? stackClass : cardClass}>
+          {[...groups].map(([day, items]) => (
+            <section key={day} className={mobile ? 'flex flex-col gap-3' : 'not-first:border-t not-first:border-line'}>
+              <FollowUpHeading iso={when(items[0])} />
+              <ul className={mobile ? 'flex flex-col gap-3' : undefined}>
+                {items.map((f) => <FollowUpItem key={f.id} followUp={f} customer={customerById(f.customerId)!} primary={f.id === visible[0].id} />)}
               </ul>
             </section>
           ))}
         </div>
       )}
-    </div>
+      {more}
+    </CrmTabPage>
   );
 }

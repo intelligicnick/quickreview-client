@@ -36,29 +36,37 @@ export async function importCrmOnce(businessId: string, local: CrmState): Promis
   }
 }
 
-export function createDebouncedSave(businessId: string) {
+export function createDebouncedSave(businessId: string, onResult?: (ok: boolean) => void) {
   let timer: ReturnType<typeof setTimeout> | null = null;
   let pending: CrmState | null = null;
+  let inFlight: Promise<void> = Promise.resolve();
+
+  function flush(): Promise<void> {
+    if (timer) clearTimeout(timer);
+    const snapshot = pending;
+    pending = null;
+    timer = null;
+    if (!snapshot) return inFlight;
+    // Saves run one after another so an older snapshot never lands last.
+    inFlight = inFlight.catch(() => undefined).then(() => pushCrmState(businessId, snapshot)).then(
+      () => onResult?.(true),
+      (err) => {
+        pending ??= snapshot;
+        onResult?.(false);
+        throw err;
+      },
+    );
+    inFlight.catch(() => undefined);
+    return inFlight;
+  }
 
   return {
     schedule(state: CrmState) {
       pending = state;
       if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        const snapshot = pending;
-        pending = null;
-        timer = null;
-        if (snapshot) void pushCrmState(businessId, snapshot).catch(() => undefined);
-      }, SAVE_DEBOUNCE_MS);
+      timer = setTimeout(() => void flush().catch(() => undefined), SAVE_DEBOUNCE_MS);
     },
-    flush() {
-      if (timer) clearTimeout(timer);
-      const snapshot = pending;
-      pending = null;
-      timer = null;
-      if (snapshot) return pushCrmState(businessId, snapshot);
-      return Promise.resolve();
-    },
+    flush,
   };
 }
 

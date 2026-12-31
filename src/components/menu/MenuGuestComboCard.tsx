@@ -1,113 +1,52 @@
+import { cn } from '../../lib/cn';
+import type { CatalogGuestLayout } from '../../lib/catalog-guest-layout';
+import { loadMenuCart } from '../../lib/menu-guest-cart';
 import type { MenuCombo } from '../../lib/menu-combos';
 import { formatInr } from '../../lib/menu-pricing';
-import { MenuComboAddToCart } from './MenuComboAddToCart';
+import { CartStepper, setCartQty, type CartContext } from './MenuAddToCart';
+import { guestText } from './MenuCatalogItem';
 import { MenuComboCombinedImage } from './MenuComboCombinedImage';
-import type { MenuImagePlaceholder } from './MenuItemImageCarousel';
-import type { CatalogGuestLayout } from '../../lib/catalog-guest-layout';
 
-type Props = {
-  combo: MenuCombo;
-  slug: string;
-  cartEnabled: boolean;
-  layout: CatalogGuestLayout;
-  revision: number;
-  onCartBump: () => void;
-  imagePlaceholder?: MenuImagePlaceholder;
-  compact?: boolean;
-};
-
-export function MenuGuestComboCard({
-  combo,
-  slug,
-  cartEnabled,
-  layout,
-  revision,
-  onCartBump,
-  imagePlaceholder = 'food',
-  compact = false,
-}: Props) {
-  const cartSlot =
-    cartEnabled && combo.isAvailable ? (
-      <MenuComboAddToCart
-        slug={slug}
-        combo={combo}
-        revision={revision}
-        onAdded={onCartBump}
-        compact={layout === 'tile' || compact}
-        layout={layout === 'tile' ? 'tile' : 'stack'}
-      />
-    ) : null;
-
-  const imageBlock = (
-    <MenuComboCombinedImage
-      lines={combo.lines}
-      comboName={combo.name}
-      placeholder={imagePlaceholder}
-      embedded
-    />
+export function MenuGuestComboCard({ combo, layout, cart, compact }: { combo: MenuCombo; layout: CatalogGuestLayout; cart?: CartContext; compact?: boolean }) {
+  const t = guestText(compact);
+  const names = combo.lines.map((line) => (line.variantLabel ? `${line.name} (${line.variantLabel})` : line.name));
+  const key = `combo:${combo.id}`;
+  const first = combo.lines[0];
+  const action = cart && combo.isAvailable && first && (
+    <CartStepper name={combo.name} compact={compact} wide={layout === 'tile'}
+      qty={loadMenuCart(cart.slug).find((row) => row.key === key)?.qty ?? 0}
+      onChange={(qty) => {
+        setCartQty(cart.slug, { key, comboId: combo.id, comboDetail: names.join(' + '), itemId: first.itemId, variantId: null, variantLabel: null, name: combo.name, priceInr: combo.comboPriceInr }, qty);
+        cart.onChange();
+      }} />
   );
+  const image = <MenuComboCombinedImage lines={combo.lines} comboName={combo.name} />;
+  const body = <>
+    <h3 className={cn(t.name, 'text-ink [overflow-wrap:anywhere]')}>{combo.name}</h3>
+    <p className={cn(t.desc, '[overflow-wrap:anywhere]')}>{names.join(', ')}</p>
+    {combo.savingsInr > 0 && <p className={cn(t.desc, 'tabular-nums')}><s>{formatInr(combo.subtotalInr)}</s> · save {formatInr(combo.savingsInr)}</p>}
+  </>;
 
   if (layout === 'tile') {
-    const imageH = compact ? 'h-24' : 'h-28';
     return (
-      <article className="flex h-full flex-col overflow-hidden rounded-xl border border-line bg-white shadow-sm">
-        <div className={`${imageH} w-full shrink-0 overflow-hidden bg-surface-2`}>{imageBlock}</div>
-        <div className={`flex min-h-0 flex-1 flex-col ${compact ? 'p-1.5 pt-1' : 'p-2 pt-1.5'}`}>
-          <h3 className={`line-clamp-2 font-semibold text-ink ${compact ? 'text-[13px]' : 'text-sm'}`}>
-            {combo.name}
-          </h3>
-          <ul className="mt-1 space-y-0.5 text-[11px] text-muted">
-            {combo.lines.map((line, i) => (
-              <li key={i} className="line-clamp-1">
-                {line.name}
-                {line.variantLabel ? ` · ${line.variantLabel}` : ''}
-              </li>
-            ))}
-          </ul>
-          <p className="mt-1 text-[10px] text-muted">
-            <span className="line-through">{formatInr(combo.subtotalInr)}</span>
-            {combo.savingsInr > 0 ? ` · save ${formatInr(combo.savingsInr)}` : null}
-          </p>
-        </div>
-        <div
-          className={`mt-0 shrink-0 border-t border-line/50 pt-1.5 ${compact ? 'px-1.5 pb-1.5' : 'px-2 pb-2'}`}
-        >
-          {cartSlot}
+      <article className="flex h-full flex-col overflow-hidden rounded-xl border border-line bg-white">
+        <div className={cn('w-full shrink-0', compact ? 'h-20' : 'h-28')}>{image}</div>
+        <div className={cn('flex flex-1 flex-col gap-0.5', compact ? 'p-1.5' : 'p-2.5')}>
+          {body}
+          <p className={cn('mt-auto pt-1', t.price)}>{formatInr(combo.comboPriceInr)}</p>
+          {action && <div className="pt-1">{action}</div>}
         </div>
       </article>
     );
   }
-
-  const listImageCol = compact ? 'w-[4.75rem] shrink-0 self-stretch' : 'w-24 shrink-0 self-stretch';
-  const listBodyPad = compact ? 'py-2 pl-2 pr-1' : 'py-3 pl-3 pr-2';
-  const listCartPad = compact ? 'py-2 pr-2' : 'py-3 pr-3';
-
   return (
-    <article className="flex overflow-hidden rounded-2xl border border-line bg-white shadow-sm">
-      <div className={`${listImageCol} min-h-[3.5rem]`}>{imageBlock}</div>
-      <div className={`flex min-h-[3.5rem] min-w-0 flex-1 flex-col justify-center ${listBodyPad}`}>
-        <h3 className={`font-semibold text-ink ${compact ? 'text-[13px]' : 'text-base'}`}>{combo.name}</h3>
-        <ul className={`mt-1 space-y-0.5 text-muted ${compact ? 'text-[11px]' : 'text-sm'}`}>
-          {combo.lines.map((line, i) => (
-            <li key={i} className="line-clamp-1">
-              {line.name}
-              {line.variantLabel ? ` (${line.variantLabel})` : ''}
-            </li>
-          ))}
-        </ul>
-        <p className={`mt-1 tabular-nums ${compact ? 'text-xs' : 'text-sm'}`}>
-          <span className="text-muted line-through">{formatInr(combo.subtotalInr)}</span>{' '}
-          <span className="font-bold text-brand">{formatInr(combo.comboPriceInr)}</span>
-          {combo.savingsInr > 0 ? (
-            <span className="text-muted"> · save {formatInr(combo.savingsInr)}</span>
-          ) : null}
-        </p>
+    <article className={t.row}>
+      <div className={cn(t.image, 'shrink-0 overflow-hidden')}>{image}</div>
+      <div className="min-w-0 flex-1">{body}</div>
+      <div className={cn('flex shrink-0 flex-col items-end', compact ? 'gap-1' : 'gap-1.5')}>
+        <span className={t.price}>{formatInr(combo.comboPriceInr)}</span>
+        {action}
       </div>
-      {cartSlot ? (
-        <div className={`flex w-[5.75rem] shrink-0 flex-col items-stretch justify-center self-stretch ${listCartPad}`}>
-          {cartSlot}
-        </div>
-      ) : null}
     </article>
   );
 }

@@ -1,72 +1,49 @@
 import { useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { CrmFormField, CrmPanel, CrmSubmitButton, CrmSubpage } from '../../components/crm/CrmSubpage';
-import { crmPath } from '../../lib/crm/paths';
-import { DEAL_STAGE_LABELS } from '../../lib/crm/terminology';
+import { CrmForm, CrmFormPage, useCrmSubmit } from '../../components/crm/CrmForm';
+import { CustomerNotFound } from '../../components/crm/CrmSubpage';
+import { SelectField } from '../../components/crm/CrmUi';
+import { Field } from '../../components/ui';
 import { useCrm } from '../../lib/crm/context';
-import type { DealStage } from '../../lib/crm/types';
+import { customerPath } from '../../lib/crm/paths';
+import { DEAL_STAGE_LABELS, DEAL_STAGES } from '../../lib/crm/terminology';
+import type { Customer, DealStage } from '../../lib/crm/types';
 
 export function CrmCustomerEditPage() {
-  const { customerId } = useParams();
-  const { customerById, updateCustomer } = useCrm();
+  const { customerId = '' } = useParams();
+  const customer = useCrm().customerById(customerId);
+  if (!customer) return <CustomerNotFound />;
+  return (
+    <CrmFormPage title="Edit customer" backTo={customerPath(customer.id)} backLabel={customer.name}>
+      <EditForm key={customer.id} customer={customer} />
+    </CrmFormPage>
+  );
+}
+
+function EditForm({ customer }: { customer: Customer }) {
+  const { updateCustomer } = useCrm();
   const navigate = useNavigate();
-  const customer = customerId ? customerById(customerId) : undefined;
+  const form = useCrmSubmit();
+  const [initial] = useState({ name: customer.name, mobile: customer.mobile, company: customer.company ?? '', status: customer.status });
+  const [v, setV] = useState(initial);
+  const bind = (key: keyof typeof initial) => ({ value: v[key], onChange: (e: { target: { value: string } }) => setV({ ...v, [key]: e.target.value }) });
 
-  const [name, setName] = useState(customer?.name ?? '');
-  const [mobile, setMobile] = useState(customer?.mobile ?? '');
-  const [company, setCompany] = useState(customer?.company ?? '');
-  const [status, setStatus] = useState<DealStage>(customer?.status ?? 'new');
-
-  if (!customer) {
-    return (
-      <CrmSubpage backTo={crmPath('customers')} backLabel="Customers" title="Customer">
-        <p className="text-sm text-muted">Not found.</p>
-      </CrmSubpage>
-    );
-  }
-
-  const id = customer.id;
-
-  function submit(e: React.FormEvent) {
-    e.preventDefault();
-    updateCustomer(id, {
-      name: name.trim(),
-      mobile: mobile.trim(),
-      company: company.trim() || undefined,
-      status,
+  function submit() {
+    if (!v.name.trim() || !v.mobile.trim()) return;
+    void form.submit(() => {
+      updateCustomer(customer.id, { name: v.name.trim(), mobile: v.mobile.trim(), company: v.company.trim() || undefined, status: v.status as DealStage });
+      return () => navigate(customerPath(customer.id), { replace: true, state: { notice: { text: 'Customer details saved.' } } });
     });
-    navigate(crmPath(`customers/${id}`), { replace: true });
   }
 
   return (
-    <CrmSubpage
-      backTo={crmPath(`customers/${customer.id}`)}
-      backLabel="Profile"
-      title="Edit customer"
-    >
-      <CrmPanel>
-        <form onSubmit={submit} className="space-y-4">
-          <CrmFormField label="Name" required>
-            <input className="field" value={name} onChange={(e) => setName(e.target.value)} required />
-          </CrmFormField>
-          <CrmFormField label="Mobile" required>
-            <input className="field" value={mobile} onChange={(e) => setMobile(e.target.value)} required />
-          </CrmFormField>
-          <CrmFormField label="Company">
-            <input className="field" value={company} onChange={(e) => setCompany(e.target.value)} />
-          </CrmFormField>
-          <CrmFormField label="Deal stage">
-            <select className="field" value={status} onChange={(e) => setStatus(e.target.value as DealStage)}>
-              {Object.entries(DEAL_STAGE_LABELS).map(([k, v]) => (
-                <option key={k} value={k}>
-                  {v}
-                </option>
-              ))}
-            </select>
-          </CrmFormField>
-          <CrmSubmitButton>Save changes</CrmSubmitButton>
-        </form>
-      </CrmPanel>
-    </CrmSubpage>
+    <CrmForm page form={form} dirty={JSON.stringify(v) !== JSON.stringify(initial)} submitLabel="Save changes" onSubmit={submit}>
+      <Field label="Name" required pattern=".*\S.*" {...bind('name')} />
+      <Field label="Mobile" required type="tel" inputMode="tel" pattern=".*\S.*" {...bind('mobile')} />
+      <Field label="Company (optional)" {...bind('company')} />
+      <SelectField label="Stage" {...bind('status')}>
+        {DEAL_STAGES.map((s) => <option key={s} value={s}>{DEAL_STAGE_LABELS[s]}</option>)}
+      </SelectField>
+    </CrmForm>
   );
 }

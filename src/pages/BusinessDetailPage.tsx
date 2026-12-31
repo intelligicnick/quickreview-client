@@ -1,141 +1,185 @@
-import { PageHeader } from '../components/PageHeader';
-import { useEffect, useState, type FormEvent } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
-import { api, ApiError } from '../lib/api';
+import { useCallback, useEffect, useState, type FormEvent } from 'react';
+import { MapPin, Plus } from 'lucide-react';
+import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLeaveGuard, errorText, GoogleLinkDialog, IconTile, LocationStatus, placeIdOf, SubpageHeader, textLink, type LocationDetails } from '../components/settings/shared';
+import { Alert, Button, Dialog, EmptyState, ErrorState, Field, LoadingState, MobileActionBar, Panel, SplitLayout, useIsMobile } from '../components/ui';
+import { api } from '../lib/api';
 import { useLocationContext } from '../lib/location-context';
-import type { Business, Location } from '../lib/types';
+import type { Business } from '../lib/types';
+
+const EMPTY = { name: '', address: '', googleReviewUrl: '' };
 
 export function BusinessDetailPage() {
   const { refresh: refreshLocations, setSelectedId } = useLocationContext();
   const navigate = useNavigate();
+  const mobile = useIsMobile();
   const { businessId = '' } = useParams();
+  const [params] = useSearchParams();
+  const wantsAdd = params.get('add') === 'location';
   const [business, setBusiness] = useState<Business | null>(null);
-  const [locations, setLocations] = useState<Location[]>([]);
-  const [error, setError] = useState<string | null>(null);
+  const [locations, setLocations] = useState<LocationDetails[]>([]);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [form, setForm] = useState(EMPTY);
+  const [formError, setFormError] = useState<string | null>(null);
+  const [nameError, setNameError] = useState<string>();
+  const [notice, setNotice] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [adding, setAdding] = useState(wantsAdd);
+  const [editing, setEditing] = useState<LocationDetails | null>(null);
+  const dirty = Object.values(form).some(Boolean);
+  useLeaveGuard(dirty);
 
-  async function load() {
+  const load = useCallback(async () => {
+    setLoadError(null);
     try {
       const [biz, locs] = await Promise.all([
         api<Business>(`/api/businesses/${businessId}`),
-        api<Location[]>(`/api/businesses/${businessId}/locations`),
+        api<LocationDetails[]>(`/api/businesses/${businessId}/locations`),
       ]);
       setBusiness(biz);
       setLocations(locs);
-      setError(null);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not load business');
+      setLoadError(errorText(err, 'Could not load business'));
     }
-  }
-
-  useEffect(() => {
-    void load();
   }, [businessId]);
 
-  async function addLocation(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const data = new FormData(form);
+  useEffect(() => { void load(); }, [load]);
+
+  function reset() {
+    setForm(EMPTY);
+    setFormError(null);
+    setNameError(undefined);
+  }
+
+  function closeAdd() {
+    if (dirty && !window.confirm('Leave without adding this location?')) return;
+    reset();
+    setAdding(false);
+  }
+
+  async function addLocation(event?: FormEvent) {
+    event?.preventDefault();
+    if (busy) return;
+    if (form.name.trim().length < 2) {
+      setNameError('Enter at least 2 characters.');
+      return;
+    }
     setBusy(true);
+    setFormError(null);
+    setNotice(null);
     try {
       await api(`/api/businesses/${businessId}/locations`, {
         method: 'POST',
-          body: {
-          name: String(data.get('name') ?? ''),
-          address: String(data.get('address') ?? '') || undefined,
-          googleReviewUrl: String(data.get('googleReviewUrl') ?? '') || undefined,
-        },
+        body: { name: form.name, address: form.address || undefined, googleReviewUrl: form.googleReviewUrl || undefined },
       });
-      form.reset();
+      setNotice(`${form.name.trim()} added.`);
+      reset();
+      setAdding(false);
       await load();
       await refreshLocations();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : 'Could not create location');
+      setFormError(errorText(err, 'Could not create location'));
     } finally {
       setBusy(false);
     }
   }
 
-  if (error && !business) {
-    return <p className="rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p>;
-  }
+  const bind = (key: keyof typeof EMPTY) => ({
+    value: form[key], name: key, disabled: busy,
+    onChange: (e: { target: { value: string } }) => {
+      const value = e.target.value;
+      setForm((prev) => ({ ...prev, [key]: value }));
+      if (key === 'name') setNameError(undefined);
+    },
+  });
+
+  const fields = (
+    <form id="add-location" noValidate onSubmit={(e) => void addLocation(e)} className="flex flex-col gap-4">
+      <Field label="Name" required maxLength={160} error={nameError} autoFocus={wantsAdd && !mobile} data-autofocus {...bind('name')} />
+      <Field label="Address (optional)" maxLength={500} {...bind('address')} />
+      <Field label="Google review URL (optional)" maxLength={1000} placeholder="https://search.google.com/local/writereview?placeid=…" {...bind('googleReviewUrl')} />
+      {formError && <Alert variant="error">{formError}</Alert>}
+      {!mobile && (
+        <div className="flex justify-end gap-2">
+          {dirty && <Button variant="secondary" disabled={busy} onClick={reset}>Clear</Button>}
+          <Button type="submit" loading={busy}>{busy ? 'Adding…' : 'Add location'}</Button>
+        </div>
+      )}
+    </form>
+  );
+
+  const header = <SubpageHeader back="/app/businesses" backLabel="All businesses" title={business?.name ?? 'Business'}
+    description={business ? business.category || 'No category' : undefined} />;
 
   if (!business) {
-    return <p className="text-sm text-muted">Loading…</p>;
+    return (
+      <div>
+        {header}
+        <Panel flush>
+          {loadError ? <ErrorState title="Business didn’t load" description={loadError} onRetry={() => void load()} /> : <LoadingState label="Loading business" />}
+        </Panel>
+      </div>
+    );
   }
 
   return (
     <div>
-      <PageHeader
-        breadcrumb={<Link to="/app/businesses" className="font-semibold text-brand">← All businesses</Link>}
-        title={business.name}
-        description={business.category || 'No category'}
-      />
-      {error ? <p className="mt-4 rounded-xl bg-red-50 px-3 py-2 text-sm text-red-700">{error}</p> : null}
-
-      <div className="mt-6 grid gap-6 lg:grid-cols-[1fr_20rem]">
-        <div>
-          <h2 className="font-bold">Locations</h2>
+      {header}
+      <div className="flex flex-col gap-4 md:gap-6">
+        {notice && <Alert variant="success">{notice}</Alert>}
+        {loadError && <Alert variant="error">{loadError} <button type="button" className="font-semibold underline" onClick={() => void load()}>Try again</button></Alert>}
+        <SplitLayout aside={!mobile && <Panel title="Add location">{fields}</Panel>}>
           {locations.length === 0 ? (
-            <div className="mt-3 rounded-2xl border border-dashed border-line bg-white p-6 text-sm text-muted">
-              No locations yet.
-            </div>
+            <EmptyState icon={<MapPin />} title="No locations yet" description="Add your first location to start using QuickReview." />
           ) : (
-            <div className="mt-3 space-y-3">
-              {locations.map((location) => (
-                <div key={location.id} className="rounded-2xl border border-line bg-white p-4">
-                  <p className="font-semibold">{location.name}</p>
-                  <p className="text-sm text-muted">{location.address || 'No address'}</p>
-                  <p className="mt-1 text-xs uppercase tracking-wide text-muted">{location.status}</p>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setSelectedId(location.id);
-                      navigate('/app/quickreview');
-                    }}
-                    className="mt-3 text-sm font-semibold text-brand hover:text-brand-dark"
-                  >
-                    Open workspace →
-                  </button>
-                </div>
-              ))}
-            </div>
+            <Panel flush title="Locations">
+              <ul className="divide-y divide-line">
+                {locations.map((location) => {
+                  const linked = Boolean(placeIdOf(location));
+                  return (
+                    <li key={location.id} className="flex flex-wrap items-center gap-3 px-4 py-4 md:px-5">
+                      <IconTile blue><MapPin /></IconTile>
+                      <div className="min-w-0 flex-1">
+                        <div className="flex flex-wrap items-center gap-2">
+                          <h3 className="font-semibold">{location.name}</h3>
+                          <LocationStatus status={location.status} />
+                        </div>
+                        <p className="text-[13px]/[19px] text-muted">{location.address || 'No address'}</p>
+                        <button type="button" className={textLink} onClick={() => setEditing(location)}
+                          aria-label={`${linked ? 'Change Google link' : 'Add Google link'} for ${location.name}`}>
+                          {linked ? 'Change Google link' : 'Add Google link'}
+                        </button>
+                      </div>
+                      <Button variant="secondary" className="max-md:w-full" aria-label={`Open workspace for ${location.name}`}
+                        onClick={() => {
+                          if (dirty && !window.confirm('Leave without saving your changes?')) return;
+                          setSelectedId(location.id);
+                          navigate('/app/quickreview');
+                        }}>Open workspace</Button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </Panel>
           )}
-        </div>
-        <form onSubmit={addLocation} className="h-fit rounded-2xl border border-line bg-white p-5">
-          <h2 className="font-bold">Add location</h2>
-          <label className="mt-4 block text-sm font-medium">
-            Name
-            <input
-              name="name"
-              required
-              className="mt-1.5 w-full rounded-xl border border-line px-3 py-2.5 text-base outline-none ring-brand/20 focus:border-brand focus:ring-4 sm:text-sm"
-            />
-          </label>
-          <label className="mt-3 block text-sm font-medium">
-            Address
-            <input
-              name="address"
-              className="mt-1.5 w-full rounded-xl border border-line px-3 py-2.5 text-base outline-none ring-brand/20 focus:border-brand focus:ring-4 sm:text-sm"
-            />
-          </label>
-          <label className="mt-3 block text-sm font-medium">
-            Google review URL
-            <input
-              name="googleReviewUrl"
-              placeholder="https://search.google.com/local/writereview?placeid=…"
-              className="mt-1.5 w-full rounded-xl border border-line px-3 py-2.5 text-base outline-none ring-brand/20 focus:border-brand focus:ring-4 sm:text-sm"
-            />
-          </label>
-          <button
-            type="submit"
-            disabled={busy}
-            className="mt-4 w-full rounded-xl bg-brand px-4 py-2.5 text-sm font-semibold text-white hover:bg-brand-dark disabled:opacity-60"
-          >
-            {busy ? 'Adding…' : 'Add location'}
-          </button>
-        </form>
+        </SplitLayout>
       </div>
+      {mobile && (
+        <>
+          <MobileActionBar><Button onClick={() => setAdding(true)}><Plus aria-hidden />Add location</Button></MobileActionBar>
+          <Dialog open={adding} onClose={closeAdd} busy={busy} variant="side" title="Add location" description={business.name}
+            footer={<Button type="submit" form="add-location" loading={busy}>Add location</Button>}>
+            {fields}
+          </Dialog>
+        </>
+      )}
+      {editing && (
+        <GoogleLinkDialog location={editing} onClose={() => setEditing(null)} onSaved={(saved) => {
+          setLocations((prev) => prev.map((loc) => (loc.id === saved.id ? saved : loc)));
+          setNotice(`Google review link saved for ${saved.name}.`);
+          setEditing(null);
+        }} />
+      )}
     </div>
   );
 }

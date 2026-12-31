@@ -45,7 +45,7 @@ export const GUIDE_POSTS: GuidePost[] = [
     category: 'Setup',
     body: [
       'Foot traffic businesses juggle paper menus, business cards, and review stickers. QuickReview keeps guest-facing products under one login and one QR family.',
-      'Turn on Quick Commerce when you want a browsable menu or catalogue from the same location. Guests see prices and photos without installing an app.',
+      'Turn on QuickPick when you want a browsable menu or catalogue from the same location. Guests see prices and photos without installing an app.',
       'QuickConnect adds a digital card with phone, role, and links — useful for owners and front-desk staff who still hand out paper cards.',
       'You choose which products are live per location. Start with reviews only, then enable menu or connect when you are ready — no need to reprint a completely new system.',
     ],

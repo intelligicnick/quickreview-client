@@ -7,13 +7,13 @@ import {
 
 export type ExportAspect = '9:16' | '1:1' | '4:5';
 
-function exportSize(ratio: ExportAspect, longEdge = 1080): [number, number] {
+export function exportSize(ratio: ExportAspect, longEdge = 1080): [number, number] {
   if (ratio === '1:1') return [longEdge, longEdge];
   if (ratio === '4:5') return [longEdge, Math.round((longEdge * 5) / 4)];
   return [longEdge, Math.round((longEdge * 16) / 9)];
 }
 
-function loadImage(url: string): Promise<HTMLImageElement> {
+export function loadImage(url: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.crossOrigin = 'anonymous';
@@ -23,81 +23,55 @@ function loadImage(url: string): Promise<HTMLImageElement> {
   });
 }
 
-function drawCover(
-  ctx: CanvasRenderingContext2D,
-  img: HTMLImageElement,
-  width: number,
-  height: number,
-): void {
+let fontReady: Promise<unknown> | undefined;
+/** Canvas text doesn't trigger web font loading by itself. Never hold up an export for long. */
+export const loadPosterFont = () => (fontReady ??= Promise.race([
+  Promise.all([400, 700].map((weight) => document.fonts?.load(`${weight} 40px 'Inter Variable'`, 'Aa₹'))).catch(() => undefined),
+  new Promise((resolve) => window.setTimeout(resolve, 1500)),
+]));
+
+export function drawComposited(canvas: HTMLCanvasElement, img: HTMLImageElement, input: CompositedExportInput, edge = 1080) {
+  const [width, height] = exportSize(input.ratio, edge);
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d');
+  if (!ctx) throw new Error('Canvas not supported');
+  ctx.fillStyle = '#0f172a';
+  ctx.fillRect(0, 0, width, height);
   const scale = Math.max(width / img.width, height / img.height);
   const w = img.width * scale;
   const h = img.height * scale;
-  const x = (width - w) / 2;
-  const y = (height - h) / 2;
-  ctx.drawImage(img, x, y, w, h);
-}
-
-async function renderCompositedCanvas(input: CompositedExportInput): Promise<HTMLCanvasElement> {
-  const img = await loadImage(input.imageUrl);
-  const [width, height] = exportSize(input.ratio);
-  const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas not supported');
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, width, height);
-  drawCover(ctx, img, width, height);
-  drawPosterOverlay(ctx, width, height, input.text, themeOnPhoto(input.theme), {
-    photoBackground: true,
-  });
-  return canvas;
+  ctx.drawImage(img, (width - w) / 2, (height - h) / 2, w, h);
+  drawPosterOverlay(ctx, width, height, input.text, themeOnPhoto(input.theme), { photoBackground: true });
 }
 
 export async function compositedPosterBlob(input: CompositedExportInput): Promise<Blob> {
-  const canvas = await renderCompositedCanvas(input);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (!blob) throw new Error('Export failed');
-  return blob;
-}
-
-export async function downloadCompositedPoster(
-  input: CompositedExportInput,
-  filename: string,
-): Promise<void> {
-  const blob = await compositedPosterBlob(input);
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement('a');
-  anchor.href = url;
-  anchor.download = filename;
-  anchor.click();
-  URL.revokeObjectURL(url);
-}
-
-/** Background only — prefer downloadCompositedPoster when text should appear on the image. */
-export async function downloadImageAtRatio(
-  imageUrl: string,
-  ratio: ExportAspect,
-  filename: string,
-): Promise<void> {
-  const img = await loadImage(imageUrl);
-  const [width, height] = exportSize(ratio);
+  const [img] = await Promise.all([loadImage(input.imageUrl), loadPosterFont()]);
   const canvas = document.createElement('canvas');
-  canvas.width = width;
-  canvas.height = height;
-  const ctx = canvas.getContext('2d');
-  if (!ctx) throw new Error('Canvas not supported');
-  ctx.fillStyle = '#0f172a';
-  ctx.fillRect(0, 0, width, height);
-  drawCover(ctx, img, width, height);
-  const blob = await new Promise<Blob | null>((resolve) => canvas.toBlob(resolve, 'image/png'));
-  if (!blob) throw new Error('Export failed');
+  drawComposited(canvas, img, input);
+  // Synchronous encoding: toBlob waits for idle time, which can stall and outlast the click's user activation.
+  const data = canvas.toDataURL('image/png').split(',')[1];
+  if (!data) throw new Error('Export failed');
+  const raw = atob(data);
+  const bytes = new Uint8Array(raw.length);
+  for (let i = 0; i < raw.length; i++) bytes[i] = raw.charCodeAt(i);
+  return new Blob([bytes], { type: 'image/png' });
+}
+
+export function downloadBlob(blob: Blob, filename: string) {
   const url = URL.createObjectURL(blob);
   const anchor = document.createElement('a');
   anchor.href = url;
   anchor.download = filename;
+  document.body.append(anchor);
   anchor.click();
-  URL.revokeObjectURL(url);
+  anchor.remove();
+  // Safari needs the URL to outlive the click.
+  window.setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+export async function downloadCompositedPoster(input: CompositedExportInput, filename: string): Promise<void> {
+  downloadBlob(await compositedPosterBlob(input), filename);
 }
 
 export type { PosterOverlayTheme };

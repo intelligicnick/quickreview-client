@@ -138,7 +138,7 @@ export function AdminHomePage() {
         title="Desk"
         subtitle={
           data
-            ? `${weekdayDateLine()} · ${pluralize(deskCount, 'thing')} need you`
+            ? `${weekdayDateLine()} · ${pluralize(deskCount, 'item')} awaiting review`
             : weekdayDateLine()
         }
         actions={
@@ -248,7 +248,7 @@ export function AdminHomePage() {
                 </ul>
               )
             ) : filtered.length === 0 ? (
-              <p className="admin-meta mt-4">When this list is empty you&apos;re done for the day.</p>
+              <p className="admin-meta mt-4">{filter === 'all' ? 'No items awaiting review.' : 'No items match this filter.'}</p>
             ) : (
               <div className="admin-table-scroll mt-4">
                 <table className="w-full min-w-[520px] text-left text-sm">

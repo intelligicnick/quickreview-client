@@ -1,3 +1,5 @@
+import { formatInr as formatWholeInr } from './crm/format';
+
 export type PriceVariant = { id: string; name: string; sortOrder: number };
 
 export type VariantPrice = { variantId: string; priceInr: number };
@@ -12,7 +14,7 @@ export type PricedMenuItem = {
 };
 
 export function formatInr(amount: number): string {
-  return `₹${Math.round(amount).toLocaleString('en-IN')}`;
+  return formatWholeInr(Math.round(amount));
 }
 
 export function formatMenuItemPrice(item: PricedMenuItem): string {
@@ -43,7 +45,7 @@ export function menuItemVariantRows(
   if (variants.length < 2 || !item.variantPrices?.length) return [];
   const byId = new Map(variants.map((variant) => [variant.id, variant.name]));
   return item.variantPrices.map((row) => ({
-    name: byId.get(row.variantId) ?? 'Variation',
+    name: byId.get(row.variantId) ?? 'Size',
     priceInr: row.priceInr,
   }));
 }

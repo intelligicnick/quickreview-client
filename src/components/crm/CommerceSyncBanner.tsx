@@ -1,57 +1,65 @@
-import { RefreshCw, ShoppingBag } from 'lucide-react';
 import { useState } from 'react';
+import { RefreshCw, ShoppingBag } from 'lucide-react';
 import { Link } from 'react-router-dom';
 import { useCrm } from '../../lib/crm/context';
-import { formatShortDate } from '../../lib/crm/format';
+import { formatDayMonth, formatShortDate, plural } from '../../lib/crm/format';
+import type { CommerceSyncMeta } from '../../lib/crm/types';
+import { Button } from '../ui';
+import { captionClass, IconTile } from './CrmUi';
+
+export function syncSummary(sync: CommerceSyncMeta, short = false) {
+  if (!sync.itemCount) return 'Sync prices and items for quotations';
+  const updated = sync.lastSyncedAt ? `, updated ${(short ? formatDayMonth : formatShortDate)(sync.lastSyncedAt)}` : '';
+  return `${plural(sync.itemCount, 'item')}${updated}`;
+}
+
+function useSync() {
+  const { syncCommerce, commerceSyncing } = useCrm();
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null);
+  async function run() {
+    setResult(null);
+    const r = await syncCommerce();
+    setResult(r.ok ? { ok: true, text: `Synced: ${r.added} new, ${r.updated} updated` } : { ok: false, text: r.error });
+  }
+  return { run, syncing: commerceSyncing, result };
+}
+
+/** One-line sync control for the quotations toolbar. */
+export function SyncInline() {
+  const { run, syncing, result } = useSync();
+  return (
+    <div className="flex flex-wrap items-center gap-x-2 md:ml-auto">
+      <p role="status" className={result && !result.ok ? 'text-[13px]/[19px] text-red-700' : captionClass}>
+        {syncing ? 'Syncing prices…' : result?.text ?? 'Prices sync from QuickPick'}
+      </p>
+      <Button variant="link" disabled={syncing} onClick={() => void run()}>Sync now</Button>
+    </div>
+  );
+}
 
 export function CommerceSyncBanner() {
-  const { state, syncCommerce, commerceSyncing } = useCrm();
-  const [message, setMessage] = useState<string | null>(null);
-  const sync = state.commerceSync;
-
-  async function runSync() {
-    setMessage(null);
-    const result = await syncCommerce();
-    if (result.ok) {
-      setMessage(`Synced ${result.added} new, ${result.updated} updated from Quick Commerce`);
-    } else {
-      setMessage(result.error ?? 'Could not sync');
-    }
-  }
-
+  const { state } = useCrm();
+  const { run, syncing, result } = useSync();
   return (
-    <div className="flex flex-col gap-2 rounded-xl border border-line bg-white p-3 sm:flex-row sm:items-center sm:justify-between">
-      <div className="flex items-start gap-3">
-        <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-brand/10 text-brand">
-          <ShoppingBag className="h-5 w-5" />
-        </span>
-        <div>
-          <p className="text-sm font-semibold text-ink">Quick Commerce catalog</p>
-          <p className="text-xs text-muted">
-            {sync.itemCount > 0
-              ? `${sync.itemCount} ${sync.itemCount === 1 ? 'product/service' : 'products/services'} · ${sync.lastSyncedAt ? `Updated ${formatShortDate(sync.lastSyncedAt)}` : 'Synced'}`
-              : 'Sync prices & items for quotations and invoices'}
-          </p>
-          {message ? <p className="mt-1 text-xs font-medium text-brand-dark">{message}</p> : null}
+    <section className="flex flex-col gap-3 rounded-xl border border-line bg-white p-4 md:p-5">
+      <div className="flex items-center gap-3">
+        <IconTile blue><ShoppingBag /></IconTile>
+        <div className="min-w-0 flex-1">
+          <h2 className="font-semibold">QuickPick catalogue</h2>
+          <p className={captionClass}>{syncSummary(state.commerceSync)}</p>
         </div>
       </div>
-      <div className="flex gap-2">
-        <button
-          type="button"
-          disabled={commerceSyncing}
-          onClick={() => void runSync()}
-          className="inline-flex min-h-10 flex-1 items-center justify-center gap-2 rounded-xl bg-brand px-4 text-sm font-semibold text-white disabled:opacity-60 sm:flex-none"
-        >
-          <RefreshCw className={`h-4 w-4 ${commerceSyncing ? 'animate-spin' : ''}`} />
-          Sync now
-        </button>
-        <Link
-          to="/app/quickcommerce"
-          className="inline-flex min-h-10 items-center justify-center rounded-xl border border-line px-4 text-sm font-semibold text-ink"
-        >
-          Edit catalog
+      <p role="status" className={result ? `text-[13px]/[19px] ${result.ok ? 'text-green-700' : 'text-red-700'}` : captionClass}>
+        {result?.text ?? 'Prices in new quotations come from here.'}
+      </p>
+      <div className="flex flex-wrap items-center gap-2">
+        <Button variant="secondary" loading={syncing} onClick={() => void run()}>
+          {!syncing && <RefreshCw aria-hidden />}Sync now
+        </Button>
+        <Link to="/app/quickcommerce" className="inline-flex min-h-11 items-center rounded-lg px-3.5 font-semibold text-body hover:bg-paper md:min-h-9">
+          Edit catalogue
         </Link>
       </div>
-    </div>
+    </section>
   );
 }

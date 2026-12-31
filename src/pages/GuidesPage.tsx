@@ -9,7 +9,7 @@ export function GuidesPage() {
   return (
     <div className="min-h-dvh bg-white text-ink">
       <LandingNav />
-      <main className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
+      <main id="main-content" tabIndex={-1} className="mx-auto max-w-6xl px-4 py-12 sm:px-6 sm:py-16">
         <LandingSectionHeader
           eyebrow="Guides & blog"
           title="Learn QuickReview step by step"

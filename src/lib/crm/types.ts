@@ -64,7 +64,7 @@ export type CatalogItem = {
   price: number;
   taxPercent: number;
   unit: string;
-  /** Quick Commerce menu item id when synced */
+  /** QuickPick menu item id when synced */
   commerceItemId?: string;
   commerceCategory?: string;
 };

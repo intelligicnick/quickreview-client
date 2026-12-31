@@ -233,7 +233,7 @@ export function CounterSaleLinkPage() {
       <div className="flex-1 overflow-y-auto px-4 pb-4 pt-5">
         <h1 className="text-[26px] font-bold tracking-[-0.02em] text-[#0F172A]">Link a standee</h1>
         <p className="mt-2 text-base leading-relaxed text-[#5B6474]">
-          Scan the QR on the standee, match it to the Google Business profile, then pick QuickReview or QuickCommerce.
+          Scan the QR on the standee, match it to the Google Business profile, then pick QuickReview or QuickPick.
         </p>
         <ProgressSteps states={progressStates} />
 
@@ -318,7 +318,7 @@ export function CounterSaleLinkPage() {
               />
               <SelectableCard
                 layout="grid"
-                name="QuickCommerce"
+                name="QuickPick"
                 description="Digital menu"
                 selected={service === 'menu'}
                 onSelect={() => setService('menu')}

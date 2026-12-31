@@ -36,6 +36,12 @@ type CrmContextValue = {
   workspaceId: string;
   state: CrmState;
   ready: boolean;
+  /** The server copy could not be loaded. */
+  loadFailed: boolean;
+  reload: () => void;
+  saveFailed: boolean;
+  /** Saves pending changes now; rejects when the save fails. */
+  saveNow: () => Promise<void>;
   serverBacked: boolean;
   setProfile: (profile: CrmProfile) => void;
   addCustomer: (input: Omit<Customer, 'id' | 'createdAt' | 'updatedAt' | 'status'> & { status?: DealStage }) => Customer;
@@ -60,7 +66,7 @@ type CrmContextValue = {
   }) => void;
   setDealStage: (saleId: string, stage: DealStage) => void;
   recordPayment: (input: { saleId: string; amount: number; note?: string }) => void;
-  convertQuotationToInvoice: (quotationId: string) => void;
+  convertQuotationToInvoice: (quotationId: string) => Quotation | null;
   markInvoicePaid: (invoiceId: string) => void;
   reopenInvoice: (invoiceId: string) => void;
   syncCommerce: () => Promise<{ ok: true; added: number; updated: number } | { ok: false; error: string }>;
@@ -82,13 +88,25 @@ export function CrmProvider({ children }: { children: ReactNode }) {
   const workspaceId = workspaceFromLocation(businessId, user?.id);
   const serverBacked = isServerBackedWorkspace(workspaceId, businessId);
   const [state, setState] = useState<CrmState>(() => store.emptyState());
-  const [ready, setReady] = useState(false);
+  // Tied to the workspace so a switch never exposes the previous workspace's state.
+  const [loadedFor, setLoadedFor] = useState<string | null>(null);
+  const ready = loadedFor === workspaceId;
   const [commerceSyncing, setCommerceSyncing] = useState(false);
   const debouncedSave = useRef<ReturnType<typeof createDebouncedSave> | null>(null);
+  const latest = useRef(state);
+  const [loadFailed, setLoadFailed] = useState(false);
+  const [saveFailed, setSaveFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const reload = useCallback(() => setAttempt((n) => n + 1), []);
+  const commit = useCallback((next: CrmState) => {
+    latest.current = next;
+    setState(next);
+  }, []);
 
   useEffect(() => {
+    setSaveFailed(false);
     if (serverBacked && businessId) {
-      debouncedSave.current = createDebouncedSave(businessId);
+      debouncedSave.current = createDebouncedSave(businessId, (ok) => setSaveFailed(!ok));
     } else {
       debouncedSave.current = null;
     }
@@ -96,7 +114,8 @@ export function CrmProvider({ children }: { children: ReactNode }) {
 
   useEffect(() => {
     let cancelled = false;
-    setReady(false);
+    setLoadedFor(null);
+    setLoadFailed(false);
 
     async function load() {
       if (serverBacked && businessId) {
@@ -115,51 +134,64 @@ export function CrmProvider({ children }: { children: ReactNode }) {
             remote.catalog.length === 0;
           if (hasLocal && remoteEmpty) {
             const imported = await importCrmOnce(businessId, local);
-            if (!cancelled) setState(imported ?? remote);
+            if (!cancelled) commit(imported ?? remote);
           } else if (!cancelled) {
-            setState(remote);
+            commit(remote);
           }
         } catch {
-          if (!cancelled) setState(loadLocalFallback(workspaceId));
+          if (!cancelled) {
+            commit(loadLocalFallback(workspaceId));
+            setLoadFailed(true);
+          }
         }
       } else {
-        setState(loadLocalFallback(workspaceId));
+        commit(loadLocalFallback(workspaceId));
       }
-      if (!cancelled) setReady(true);
+      if (!cancelled) setLoadedFor(workspaceId);
     }
 
     void load();
     return () => {
       cancelled = true;
     };
-  }, [workspaceId, serverBacked, businessId]);
+  }, [workspaceId, serverBacked, businessId, attempt, commit]);
 
   const persist = useCallback(() => {
     if (serverBacked && businessId && debouncedSave.current) {
-      void debouncedSave.current.flush();
+      void debouncedSave.current.flush().catch(() => undefined);
     } else {
       store.saveState(workspaceId, state);
     }
   }, [workspaceId, state, serverBacked, businessId]);
 
+  // Never write an empty fallback over server data that failed to load.
+  const blocked = loadFailed && !state.profile?.onboardedAt;
+
   useEffect(() => {
-    if (!ready) return;
+    if (!ready || blocked) return;
     if (serverBacked && debouncedSave.current) {
       debouncedSave.current.schedule(state);
     } else {
       store.saveState(workspaceId, state);
     }
-  }, [state, workspaceId, ready, serverBacked]);
+  }, [state, workspaceId, ready, serverBacked, blocked]);
 
+  const saveNow = useCallback(async () => {
+    if (serverBacked && debouncedSave.current) {
+      debouncedSave.current.schedule(latest.current);
+      await debouncedSave.current.flush();
+    } else {
+      store.saveState(workspaceId, latest.current);
+    }
+  }, [workspaceId, serverBacked]);
+
+  // Applied eagerly so callers always receive the created record.
   const mutate = useCallback(<T,>(fn: (draft: CrmState) => T): T => {
-    let result!: T;
-    setState((prev) => {
-      const draft = structuredClone(prev);
-      result = fn(draft);
-      return draft;
-    });
+    const draft = structuredClone(latest.current);
+    const result = fn(draft);
+    commit(draft);
     return result;
-  }, []);
+  }, [commit]);
 
   const syncCommerce = useCallback(async () => {
     if (!selected?.id) {
@@ -177,7 +209,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       });
       return { ok: true as const, added, updated };
     } catch {
-      return { ok: false as const, error: 'Could not load Quick Commerce. Open Quick Commerce once to set up.' };
+      return { ok: false as const, error: 'Could not load QuickPick. Open QuickPick once to set up.' };
     } finally {
       setCommerceSyncing(false);
     }
@@ -195,6 +227,10 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       serverBacked,
       state,
       ready,
+      loadFailed,
+      reload,
+      saveFailed,
+      saveNow,
       persist,
       setProfile: (profile) =>
         mutate((s) => {
@@ -221,7 +257,7 @@ export function CrmProvider({ children }: { children: ReactNode }) {
       commerceSyncing,
       customerById: (id) => state.customers.find((c) => c.id === id),
     }),
-    [workspaceId, serverBacked, state, ready, mutate, persist, syncCommerce, commerceSyncing],
+    [workspaceId, serverBacked, state, ready, loadFailed, reload, saveFailed, saveNow, mutate, persist, syncCommerce, commerceSyncing],
   );
 
   return <CrmContext.Provider value={value}>{children}</CrmContext.Provider>;

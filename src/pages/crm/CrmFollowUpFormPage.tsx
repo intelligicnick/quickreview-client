@@ -1,11 +1,11 @@
 import { useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { useCrmCreateDrawer } from '../../components/crm/CrmCreateDrawer';
+import { useCrmActions } from '../../components/crm/CrmActions';
 import { crmPath } from '../../lib/crm/paths';
 
 /** Deep link: opens the follow-up drawer and returns to follow-ups or the customer profile. */
 export function CrmFollowUpFormPage() {
-  const { openFollowUp } = useCrmCreateDrawer();
+  const { openFollowUp } = useCrmActions();
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const customerId = params.get('customer') ?? undefined;

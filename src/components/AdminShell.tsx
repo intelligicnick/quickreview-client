@@ -255,6 +255,7 @@ export function AdminShell() {
                     <Link
                       key={item.to}
                       to={item.to}
+                      aria-current={active ? 'page' : undefined}
                       className={`flex min-h-9 items-center justify-between gap-2 rounded-[var(--admin-radius-ctl)] px-3 py-2 text-sm font-semibold ${
                         active
                           ? 'admin-nav-active'

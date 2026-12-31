@@ -27,7 +27,7 @@ export function LandingDashboardScreen() {
         <p className="text-[9px] font-bold uppercase tracking-wide text-muted">Products</p>
         {[
           { title: 'QuickReview', icon: Star, active: true },
-          { title: 'Quick Commerce', icon: UtensilsCrossed, active: true },
+          { title: 'QuickPick', icon: UtensilsCrossed, active: true },
           { title: 'QuickConnect', icon: IdCard, active: false },
         ].map(({ title, icon: Icon, active }) => (
           <div
