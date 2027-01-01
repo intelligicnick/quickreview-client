@@ -97,10 +97,25 @@ export function AdminQrBatchesPage() {
     setBusy(true);
     setError(null);
     try {
-      await api(`/api/admin/qr-codes/${assignRow.id}/assign`, {
-        method: 'POST',
-        body: { locationId: assign.locationId, kind: assign.kind },
-      });
+      const body = { locationId: assign.locationId, kind: assign.kind };
+      try {
+        await api(`/api/admin/qr-codes/${assignRow.id}/assign`, { method: 'POST', body });
+      } catch (err) {
+        const printedConflict =
+          err instanceof ApiError && /printed standee/i.test(err.message);
+        if (
+          !printedConflict ||
+          !window.confirm(
+            'This merchant already has a printed standee. Changing it will stop the current printed QR from working. Continue?',
+          )
+        ) {
+          throw err;
+        }
+        await api(`/api/admin/qr-codes/${assignRow.id}/assign`, {
+          method: 'POST',
+          body: { ...body, replacePrinted: true },
+        });
+      }
       setAssignRow(null);
       setAssign({ locationId: '', kind: 'review' });
       await loadAll(filter === 'merchant_side');
@@ -346,6 +361,9 @@ export function AdminQrBatchesPage() {
           <option value="review">Review page</option>
           <option value="menu">Menu</option>
         </select>
+        <p className="admin-meta mt-2 text-xs">
+          If this merchant already has a standee, it will be replaced. Printed standees need a warning confirm first.
+        </p>
         <button type="button" disabled={busy} onClick={() => void assignCode()} className="admin-btn-primary mt-4">
           Assign to location
         </button>

@@ -12,12 +12,57 @@
       rel="stylesheet"
     />
     <meta name="theme-color" content="#1a6dff" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-title" content="QuickReview" />
+    <link rel="manifest" href="/merchant.webmanifest" />
     <meta http-equiv="Permissions-Policy" content="camera=(self)" />
     <meta
       name="description"
       content="QuickReview — counter-side reputation, shoppable menus, tap-to-save contacts, and follow-ups for walk-in businesses."
     />
     <title>QuickReview</title>
+    <script>
+      (function () {
+        var p = location.pathname;
+        var link = document.querySelector('link[rel="manifest"]');
+        if (!link) return;
+        if (p.indexOf('/counter-sale') === 0) {
+          link.href = '/counter-sale.webmanifest';
+          document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#0F7B4B');
+          document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', 'Counter Sale');
+          return;
+        }
+        var menuMatch = p.match(/^\/(go|menu)\/([^/?#]+)/);
+        if (menuMatch) {
+          var slug = decodeURIComponent(menuMatch[2]).toLowerCase();
+          var start = '/go/' + encodeURIComponent(slug);
+          var manifest = {
+            name: 'Shop menu',
+            short_name: 'Menu',
+            description: 'Browse and order from this shop.',
+            start_url: start,
+            scope: '/',
+            id: start,
+            display: 'standalone',
+            background_color: '#ffffff',
+            theme_color: '#1a6dff',
+            icons: [
+              { src: '/pwa-icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
+              { src: '/pwa-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },
+              { src: '/pwa-icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'maskable' }
+            ]
+          };
+          link.href = URL.createObjectURL(new Blob([JSON.stringify(manifest)], { type: 'application/manifest+json' }));
+          document.querySelector('meta[name="apple-mobile-web-app-title"]')?.setAttribute('content', 'Menu');
+          return;
+        }
+        if (/^\/(login|register|forgot-password|reset-password|verify-email|app)(\/|$)/.test(p)) {
+          link.href = '/merchant.webmanifest';
+          return;
+        }
+        link.remove();
+      })();
+    </script>
   </head>
   <body>
     <div id="root"></div>

@@ -8,8 +8,9 @@ import {
   type ReactNode,
 } from 'react';
 import { flushSync } from 'react-dom';
-import { api, getAccessToken, setAccessToken, tryRefresh } from './api';
+import { api, ApiError, getAccessToken, setAccessToken, tryRefresh } from './api';
 import { clearAdminResume, readAdminResume, writeAdminResume, type AdminResume } from './impersonation';
+import { isStandaloneDisplay } from './pwa';
 import { clearSessionHint, hasSessionHint, markSessionHint } from './session-hint';
 import type { PublicUser } from './types';
 
@@ -46,7 +47,13 @@ function isPublicGuestPath(pathname: string): boolean {
  * Landing (/) never calls refresh — avoids cookie restore → auto redirect to /admin.
  */
 function shouldRestoreOnAuthForm(pathname: string): boolean {
-  return hasSessionHint() && isAuthFormPath(pathname);
+  if (hasSessionHint() && isAuthFormPath(pathname)) return true;
+  if (isStandaloneDisplay() && pathname === '/login') return true;
+  return false;
+}
+
+export function postSignOutPath(): string {
+  return isStandaloneDisplay() ? '/login' : '/';
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -76,8 +83,19 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       const ok = await tryRefresh();
       if (!ok || cancelled || gen !== restoreGenRef.current) return;
       try {
-        const me = await api<PublicUser>('/api/auth/me');
-        if (cancelled || gen !== restoreGenRef.current) return;
+        let me: PublicUser | undefined;
+        for (let attempt = 0; attempt < 8; attempt++) {
+          try {
+            me = await api<PublicUser>('/api/auth/me');
+            break;
+          } catch (err) {
+            const retry = err instanceof ApiError && (err.status === 429 || err.status >= 500);
+            if (!retry || attempt === 7) throw err;
+            await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+            if (cancelled || gen !== restoreGenRef.current) return;
+          }
+        }
+        if (!me || cancelled || gen !== restoreGenRef.current) return;
         markSessionHint();
         if (me.isSuperAdmin) {
           clearAdminResume();
@@ -86,10 +104,13 @@ export function AuthProvider({ children }: { children: ReactNode }) {
           setResume(readAdminResume());
         }
         setUser(me);
-      } catch {
+      } catch (err) {
         if (gen === restoreGenRef.current) {
-          setAccessToken(null);
-          clearSessionHint();
+          const transient = err instanceof ApiError && (err.status === 429 || err.status >= 500);
+          if (!transient) {
+            setAccessToken(null);
+            clearSessionHint();
+          }
         }
       }
     }

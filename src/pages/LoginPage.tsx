@@ -2,6 +2,7 @@ import { useState, type FormEvent } from 'react';
 import { ArrowRight, CircleAlert, CircleCheck, LoaderCircle, Mail } from 'lucide-react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
 import { Field, loginInputClass, PasswordField } from '../components/AuthCard';
+import { MerchantPwaInstallBanner } from '../components/PwaInstallBanner';
 import { BrandMark } from '../components/BrandMark';
 import { api, ApiError } from '../lib/api';
 import { homePath, useAuth } from '../lib/auth';
@@ -60,7 +61,11 @@ export function LoginPage() {
           <h1 className="text-4xl font-semibold tracking-[-0.035em] sm:text-[42px] sm:leading-tight">Welcome back</h1>
           <p className="mt-2 text-base text-slate-600">Sign in to your merchant dashboard.</p>
 
-          <form className="mt-8 grid gap-5" onSubmit={onSubmit} onInput={() => setError(null)}>
+          <div className="mt-6">
+            <MerchantPwaInstallBanner />
+          </div>
+
+          <form className="mt-2 grid gap-5 sm:mt-8" onSubmit={onSubmit} onInput={() => setError(null)}>
             {state?.resetComplete && !error && (
               <p role="status" className="flex gap-2 rounded-xl bg-green-50 p-3 text-sm text-green-700">
                 <CircleCheck size={18} className="shrink-0" aria-hidden />

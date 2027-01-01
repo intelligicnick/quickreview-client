@@ -1,4 +1,5 @@
 import { Phone } from 'lucide-react';
+import { mediaSrc } from '../../lib/api';
 import { cn } from '../../lib/cn';
 
 type Props = {
@@ -15,7 +16,7 @@ export function MenuCatalogBanner({ locationName, address, phone, bannerImageUrl
   return (
     <header className={cn('relative w-full shrink-0 overflow-hidden bg-ink text-white', compact ? 'px-3 pt-2.5 pb-6' : 'px-4 pt-[max(12px,env(safe-area-inset-top))] pb-8')}>
       {bannerImageUrl && <>
-        <img src={bannerImageUrl} alt="" className="absolute inset-0 size-full object-cover" />
+        <img src={mediaSrc(bannerImageUrl)} alt="" className="absolute inset-0 size-full object-cover" />
         <div aria-hidden className="absolute inset-0 bg-ink/60" />
       </>}
       <div className={cn('relative mx-auto max-w-lg', tel && bannerImageUrl ? '' : 'flex items-start gap-3')}>

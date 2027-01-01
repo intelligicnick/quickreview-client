@@ -261,8 +261,8 @@ export function CategoryField({ hub, selected, onSelect, open, setOpen }: {
           <CategoryList hub={hub} selected={selected?.id ?? ''} onSelect={choose} className="max-h-[60dvh]" />
         </CatalogDialog>
       ) : (
-        <div className="overflow-hidden rounded-xl border border-line">
-          <CategoryList hub={hub} selected={selected?.id ?? ''} onSelect={choose} className="max-h-56" />
+        <div className="rounded-xl border border-line">
+          <CategoryList hub={hub} selected={selected?.id ?? ''} onSelect={choose} className="max-h-72" />
         </div>
       ))}
     </div>

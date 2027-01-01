@@ -16,6 +16,8 @@ type Props = {
 };
 
 const photoPath = (locationId: string, itemId: string, slot: number) => `/api/locations/${locationId}/quickmenu/items/${itemId}/photos/${slot}`;
+const PHOTO_TYPES = new Set(['image/jpeg', 'image/jpg', 'image/png', 'image/webp']);
+const photoOk = (file: File) => PHOTO_TYPES.has(file.type) || (!file.type && /\.(jpe?g|png|webp)$/i.test(file.name));
 
 export function uploadItemPhoto(locationId: string, itemId: string, slot: number, file: File) {
   const form = new FormData();
@@ -59,7 +61,7 @@ export function MenuItemPhotoUpload({ locationId, itemId, imageUrls = [], pendin
 
   async function changePhoto(slot: number, file?: File) {
     if (working.current) return;
-    if (file && (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type) || file.size > 25 * 1024 * 1024)) {
+    if (file && (!photoOk(file) || file.size > 25 * 1024 * 1024)) {
       setError('Choose a JPEG, PNG or WebP image up to 25 MB.');
       return;
     }
@@ -99,7 +101,7 @@ export function MenuItemPhotoUpload({ locationId, itemId, imageUrls = [], pendin
   return (
     <fieldset className="min-w-0 shrink-0" disabled={busy} aria-busy={busy}>
       <legend className={mobile && first ? 'sr-only' : `mb-1.5 ${labelText}`}>Photo</legend>
-      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp" aria-label="Choose item photo" className="hidden"
+      <input ref={inputRef} type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" aria-label="Choose item photo" className="hidden"
         onChange={(e) => {
           const file = e.target.files?.[0];
           e.target.value = '';

@@ -4,6 +4,8 @@ import { Link } from 'react-router-dom';
 import { api } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
 import { CRM_BASE } from '../../lib/crm/paths';
+import { useLocationBillingSummary } from '../../hooks/useLocationBillingSummary';
+import { filterMerchantNavItems } from '../../lib/merchant-product-visibility';
 import { useLocationContext, type LocationOption } from '../../lib/location-context';
 import type { Business } from '../../lib/types';
 import { QuickCommerceCartSettings } from '../quickcommerce/QuickCommerceCartSettings';
@@ -274,10 +276,13 @@ function LocationsPanel({ dirty }: { dirty: boolean }) {
 }
 
 function ProductLinks() {
+  const { selected } = useLocationContext();
+  const { products, billingReady } = useLocationBillingSummary(selected?.id ?? null);
+  const links = filterMerchantNavItems(PRODUCT_LINKS, products, billingReady);
   return (
     <Panel flush title="Product settings">
       <ul className="grid md:grid-cols-2 xl:grid-cols-3 [&>li]:border-b [&>li]:border-line -mb-px">
-        {PRODUCT_LINKS.map(({ to, label, icon: Icon, blurb }) => (
+        {links.map(({ to, label, icon: Icon, blurb }) => (
           <ListRow key={to} to={to} leading={<IconTile><Icon /></IconTile>} title={label} subtitle={blurb} />
         ))}
       </ul>

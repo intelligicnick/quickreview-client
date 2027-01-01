@@ -3,6 +3,51 @@ import type { ApiFailure, ApiSuccess } from './types';
 
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 
+/** Keep /api photos on the current origin so a 5174 tab is not blocked by CORP from 5173. */
+export function mediaSrc(url?: string | null): string | undefined {
+  if (!url) return undefined;
+  if (url.startsWith('blob:') || url.startsWith('data:')) return url;
+  try {
+    const parsed = new URL(url, typeof location === 'undefined' ? 'http://localhost' : location.origin);
+    if (parsed.pathname.startsWith('/api/')) return `${BASE}${parsed.pathname}${parsed.search}`;
+  } catch {
+    return url;
+  }
+  return url;
+}
+
+/** Local APP_URL often points at :5173 while Vite is on :5174. Guest links must follow the tab. */
+export function guestPublicUrl(url: string): string {
+  if (!url || typeof location === 'undefined') return url;
+  try {
+    const parsed = new URL(url, location.origin);
+    const local = parsed.hostname === 'localhost' || parsed.hostname === '127.0.0.1';
+    if (local && parsed.origin !== location.origin) {
+      return `${location.origin}${parsed.pathname}${parsed.search}${parsed.hash}`;
+    }
+  } catch {
+    return url;
+  }
+  return url;
+}
+
+function rewriteGuestUrls(value: unknown): void {
+  if (!value || typeof value !== 'object') return;
+  if (Array.isArray(value)) {
+    for (const item of value) rewriteGuestUrls(item);
+    return;
+  }
+  const obj = value as Record<string, unknown>;
+  for (const key of Object.keys(obj)) {
+    const item = obj[key];
+    if ((key === 'publicUrl' || key === 'claimUrl' || key === 'targetUrl') && typeof item === 'string') {
+      obj[key] = guestPublicUrl(item);
+    } else {
+      rewriteGuestUrls(item);
+    }
+  }
+}
+
 export class ApiError extends Error {
   status: number;
   code: string;
@@ -68,6 +113,7 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     throw new ApiError(message, response.status, code);
   }
 
+  rewriteGuestUrls(payload.data);
   return payload.data;
 }
 
@@ -95,6 +141,7 @@ export async function apiForm<T>(path: string, form: FormData, options: { method
     throw new ApiError(message, response.status, code);
   }
 
+  rewriteGuestUrls(payload.data);
   return payload.data;
 }
 
@@ -115,41 +162,45 @@ export async function apiBlob(path: string): Promise<Blob> {
 let refreshInFlight: Promise<boolean> | null = null;
 
 async function refreshOnce(timeoutMs: number): Promise<boolean> {
-  const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), timeoutMs);
-  try {
-    const response = await fetch(`${BASE}/api/auth/refresh`, {
-      method: 'POST',
-      headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
-      credentials: 'include',
-      body: '{}',
-      signal: controller.signal,
-    });
-
-    let payload: ApiSuccess<{ accessToken: string }> | ApiFailure | undefined;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      payload = (await response.json()) as ApiSuccess<{ accessToken: string }> | ApiFailure;
+      const response = await fetch(`${BASE}/api/auth/refresh`, {
+        method: 'POST',
+        headers: { Accept: 'application/json', 'Content-Type': 'application/json' },
+        credentials: 'include',
+        body: '{}',
+        signal: controller.signal,
+      });
+
+      let payload: ApiSuccess<{ accessToken: string }> | ApiFailure | undefined;
+      try {
+        payload = (await response.json()) as ApiSuccess<{ accessToken: string }> | ApiFailure;
+      } catch {
+        payload = undefined;
+      }
+
+      if (response.status === 429) {
+        await new Promise((resolve) => setTimeout(resolve, 400 * (attempt + 1)));
+        continue;
+      }
+
+      if (!response.ok || !payload || payload.success === false) {
+        setAccessToken(null);
+        return false;
+      }
+
+      setAccessToken(payload.data.accessToken);
+      return true;
     } catch {
-      payload = undefined;
-    }
-
-    if (response.status === 429) {
-      return Boolean(accessToken);
-    }
-
-    if (!response.ok || !payload || payload.success === false) {
       setAccessToken(null);
       return false;
+    } finally {
+      clearTimeout(timer);
     }
-
-    setAccessToken(payload.data.accessToken);
-    return true;
-  } catch {
-    setAccessToken(null);
-    return false;
-  } finally {
-    clearTimeout(timer);
   }
+  return Boolean(accessToken);
 }
 
 export function tryRefresh(timeoutMs = 6000): Promise<boolean> {

@@ -67,7 +67,13 @@ export function TableBill({ locationId, sessionId, label, onPaid }: Props) {
                 {bill && !bill.orderIds.includes(order.id) && <strong>New order</strong>}
                 {order.lines.map((line, index) => (
                   <div key={index} className="flex justify-between gap-2">
-                    <span className="min-w-0 break-words">{line.qty} × {line.name} {line.variantLabel}</span>
+                    <span className="min-w-0 break-words">
+                      {line.qty} × {line.name}
+                      {line.variantLabel ? ` (${line.variantLabel})` : ''}
+                      {line.extras?.length
+                        ? ` — ${line.extras.map((row) => (row.priceInr > 0 ? `${row.name} +${formatInr(row.priceInr)}` : row.name)).join(', ')}`
+                        : ''}
+                    </span>
                     <span>{formatInr(line.priceInr * line.qty)}</span>
                   </div>
                 ))}

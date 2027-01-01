@@ -2,7 +2,7 @@ import { useState, type ReactNode } from 'react';
 import { LogOut } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../lib/api';
-import { useAuth } from '../../lib/auth';
+import { postSignOutPath, useAuth } from '../../lib/auth';
 import { formatIndianPhone } from '../../lib/format-phone';
 import { Alert, Button, ConfirmDialog, Panel, StatusPill } from '../ui';
 import { ArrowLink, errorText } from './shared';
@@ -15,7 +15,7 @@ export function SignOutButton({ variant = 'secondary' }: { variant?: 'secondary'
     <Button variant={variant} loading={busy} onClick={async () => {
       setBusy(true);
       await signOut();
-      navigate('/', { replace: true });
+      navigate(postSignOutPath(), { replace: true });
     }}>{!busy && <LogOut aria-hidden />}Sign out</Button>
   );
 }

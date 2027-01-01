@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
 import { ActivatePlanForLocation } from '../../components/admin/ActivatePlanForLocation';
+import { AssignStandeeQr } from '../../components/admin/AssignStandeeQr';
 import { PageHeader } from '../../components/admin/PageHeader';
 import { api, ApiError } from '../../lib/api';
 import { useAuth } from '../../lib/auth';
@@ -58,7 +59,7 @@ type Account = PublicUser & {
     }[];
     qrByLocation: Record<
       string,
-      { id: string; code: string; isMenuQr: boolean | null; isPrinted: boolean }[]
+      { id: string; code: string; isMenuQr: boolean | null; isPrinted: boolean; batchId: string }[]
     >;
   };
   history: { id: string; summary: string; createdAt: string }[];
@@ -320,8 +321,13 @@ export function AdminUserPage() {
                           >
                             Activate plan
                           </button>
-                          <Link to="/admin/qr" className="admin-btn-secondary text-sm">Assign standee</Link>
                         </div>
+                        <AssignStandeeQr
+                          locationId={location.id}
+                          locationName={location.name}
+                          existingCodes={qr}
+                          onAssigned={() => void reloadAccount().catch(() => undefined)}
+                        />
                       </article>
                     );
                   }),

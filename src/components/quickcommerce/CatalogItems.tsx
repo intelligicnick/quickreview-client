@@ -1,9 +1,9 @@
 import { useEffect, useId, useMemo, useRef, useState } from 'react';
-import { FolderPlus, Plus, SlidersHorizontal, Upload } from 'lucide-react';
+import { FolderPlus, Plus, SlidersHorizontal, Trash2, Upload } from 'lucide-react';
 import { api } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { countLabel } from '../../lib/catalog-copy';
-import type { Hub, MenuItem } from '../../pages/QuickMenuPage';
+import type { Hub, MenuCategory, MenuItem } from '../../pages/QuickMenuPage';
 import { Alert, Button, ConfirmDialog, ErrorState, Field, IconButton, LoadingState, MobileActionBar, Segmented, useIsMobile } from '../ui';
 import { CatalogItemCard } from './CatalogItemCard';
 import { CatalogDialog } from './CatalogDialog';
@@ -21,6 +21,7 @@ type Props = {
   onImport: () => void;
   onCreateCategory: () => void;
   onManageCategories: () => void;
+  onDeleteCategory: (category: MenuCategory) => void;
   onWarning: (message: string) => void;
   refresh: (message?: string) => Promise<void>;
 };
@@ -28,7 +29,7 @@ type Props = {
 const statuses = [{ id: '', label: 'Any status' }, { id: 'available', label: 'Active' }, { id: 'unavailable', label: 'Unavailable' }];
 const types = [{ id: '', label: 'Any type' }, { id: 'veg', label: 'Veg' }, { id: 'nonveg', label: 'Non-veg' }];
 
-export function CatalogItems({ hub, categoryId, initialQuery, visit, onCategory, onImport, onCreateCategory, onManageCategories, onWarning, refresh }: Props) {
+export function CatalogItems({ hub, categoryId, initialQuery, visit, onCategory, onImport, onCreateCategory, onManageCategories, onDeleteCategory, onWarning, refresh }: Props) {
   const mobile = useIsMobile();
   const { copy, categories, canManage } = hub;
   const byId = useMemo(() => new Map(categories.map((c) => [c.id, c])), [categories]);
@@ -139,6 +140,11 @@ export function CatalogItems({ hub, categoryId, initialQuery, visit, onCategory,
         <p className="text-base/[23px] font-semibold">{filtered ? `No matching ${nouns}` : category ? `No ${nouns} in ${category.name}` : `No ${nouns} yet`}</p>
         <p className="max-w-sm text-muted">{filtered ? 'Try a different search or clear your filters.' : canManage ? copy.emptyHint : `A manager can add ${nouns}.`}</p>
         {filtered && <Button variant="secondary" className="mt-2" onClick={clearFilters}>Clear filters</Button>}
+        {canManage && category && !category.itemCount && !filtered && (
+          <Button variant="secondary" className="mt-2" onClick={() => onDeleteCategory(category)}>
+            <Trash2 aria-hidden />Delete {copy.categoryLabel.toLowerCase()}
+          </Button>
+        )}
       </div>
     ) : (
       <fieldset disabled={busy || list.pending} aria-busy={busy || list.pending} className={cn('min-w-0', list.pending && 'opacity-60')}>
@@ -224,11 +230,11 @@ export function CatalogItems({ hub, categoryId, initialQuery, visit, onCategory,
         <CatalogAddItemForm hub={hub} category={editor === 'create' ? category : byId.get(editor.categoryId)}
           item={editor === 'create' ? undefined : editor} onClose={() => setEditor(undefined)} refresh={refresh}
           onDelete={editor === 'create' ? undefined : () => { setError(''); setEditor(undefined); setDeleting(editor); }}
-          onSaved={(id, again, warning) => {
+          onSaved={async (id, again, warning) => {
             if (!again) setEditor(undefined);
             if (editor === 'create') { onCategory(id); clearFilters(); }
             if (warning && !again) onWarning(warning);
-            else void refresh(warning ? undefined : editor === 'create' ? `${copy.itemLabel} added` : 'Changes saved');
+            else await refresh(warning ? undefined : editor === 'create' ? `${copy.itemLabel} added` : 'Changes saved');
           }} />
       )}
       {moving && (

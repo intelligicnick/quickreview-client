@@ -7,6 +7,7 @@ import { ActivationQr, type LocationQr } from '../components/qr/ActivationQr';
 import { LinkStandeeForm } from '../components/qr/LinkStandeeForm';
 import { Alert, Button, EmptyState, ErrorState, IconButton, ListRow, LoadingState, Panel, QRCard, useIsMobile } from '../components/ui';
 import { api } from '../lib/api';
+import { isMerchantProductLive } from '../lib/merchant-product-visibility';
 import { productAccessGateReason } from '../lib/product-access';
 import { loadWorkspaceSnapshot, type ProductAccess, type WorkspaceSnapshot } from '../lib/location-workspace';
 import { useLocationContext, type LocationOption } from '../lib/location-context';
@@ -71,10 +72,11 @@ function LocationCodes({ selected, loading }: { selected: LocationOption | null;
   }
 
   const { review, menu, connect } = snapshot ?? {};
+  const billing = snapshot?.billing;
   const cards = [
-    review && { title: 'QuickReview', subtitle: 'Star ratings and Google reviews', publicUrl: review.publicUrl, publicPath: review.publicPath, manageHref: '/app/quickreview', manageLabel: 'Reviews and inbox', ...gate('QuickReview', review.reviewAccess) },
-    menu && { title: 'QuickPick', subtitle: 'Catalogue and Quick Revisit', publicUrl: menu.publicUrl, publicPath: menu.publicPath, manageHref: '/app/quickcommerce', manageLabel: 'Edit catalogue', ...gate('QuickPick', menu.menuAccess) },
-    connect && { title: 'QuickConnect', subtitle: 'Digital business card', publicUrl: connect.publicUrl, publicPath: connect.publicPath, manageHref: '/app/quickconnect', manageLabel: 'Edit card', ...gate('QuickConnect', connect.connectAccess) },
+    review && isMerchantProductLive(billing, 'quickReview') && { title: 'QuickReview', subtitle: 'Star ratings and Google reviews', publicUrl: review.publicUrl, publicPath: review.publicPath, manageHref: '/app/quickreview', manageLabel: 'Reviews and inbox', ...gate('QuickReview', review.reviewAccess) },
+    menu && isMerchantProductLive(billing, 'quickMenu') && { title: 'QuickPick', subtitle: 'Catalogue and Quick Revisit', publicUrl: menu.publicUrl, publicPath: menu.publicPath, manageHref: '/app/quickcommerce', manageLabel: 'Edit catalogue', ...gate('QuickPick', menu.menuAccess) },
+    connect && isMerchantProductLive(billing, 'quickConnect') && { title: 'QuickConnect', subtitle: 'Digital business card', publicUrl: connect.publicUrl, publicPath: connect.publicPath, manageHref: '/app/quickconnect', manageLabel: 'Edit card', ...gate('QuickConnect', connect.connectAccess) },
   ].filter((card) => !!card);
   const activation = locationQrs.find((row) => row.isMerchantDigital);
   const canPrint = Boolean(activation) || cards.some((card) => card.unlocked);

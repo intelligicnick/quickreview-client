@@ -6,6 +6,7 @@ import { dragIdFromDataTransfer } from '../../lib/reorder';
 import { IconButton } from '../ui';
 import { CatalogActionMenu } from './CatalogActionMenu';
 import { ToggleSwitch } from './ToggleSwitch';
+import { VegMark } from '../menu/VegMark';
 import { plainMenuDescription } from '../../lib/menu-description';
 import { itemPhoto, rowIcon, Thumb } from './catalog-ui';
 
@@ -52,7 +53,9 @@ export function CatalogItemCard({ hub, category, item, mobile, selected, selecti
         <button type="button" disabled={!canManage} onClick={selecting ? onSelect : onEdit} className="flex min-w-0 flex-1 items-center gap-3 text-left">
           <Thumb src={itemPhoto(item)} />
           <span className="min-w-0 flex-1">
-            <span className="block truncate text-[15px]/[22px] font-semibold text-ink">{item.name}</span>
+            <span className="block truncate text-[15px]/[22px] font-semibold text-ink">
+              {copy.showVegBadge && <VegMark isNonVeg={item.isNonVeg} />}{item.name}
+            </span>
             <span className="block truncate text-[13px]/[19px] text-muted tabular-nums">{item.isAvailable ? '' : 'Unavailable · '}{price} · {category.name}</span>
           </span>
         </button>
@@ -61,7 +64,8 @@ export function CatalogItemCard({ hub, category, item, mobile, selected, selecti
     );
   }
 
-  const caption = copy.showVegBadge ? (item.isNonVeg ? 'Non-veg' : 'Veg') : plainMenuDescription(item.description);
+  const caption = plainMenuDescription(item.description);
+  const vegMark = copy.showVegBadge ? <VegMark isNonVeg={item.isNonVeg} /> : null;
   return (
     <tr className={cn(selected && 'bg-blue-50')}
       onDragOver={(e) => { if (draggable) e.preventDefault(); }}
@@ -76,8 +80,8 @@ export function CatalogItemCard({ hub, category, item, mobile, selected, selecti
           <Thumb src={itemPhoto(item)} />
           <div className="min-w-0">
             {canManage
-              ? <button type="button" onClick={onEdit} title={item.name} className="block max-w-full truncate text-left font-semibold text-ink hover:text-brand-dark">{item.name}</button>
-              : <p className="truncate font-semibold text-ink" title={item.name}>{item.name}</p>}
+              ? <button type="button" onClick={onEdit} title={item.name} className="block max-w-full truncate text-left font-semibold text-ink hover:text-brand-dark">{vegMark}{item.name}</button>
+              : <p className="truncate font-semibold text-ink" title={item.name}>{vegMark}{item.name}</p>}
             {caption && <p className="truncate text-xs/4 text-muted">{caption}</p>}
           </div>
         </div>

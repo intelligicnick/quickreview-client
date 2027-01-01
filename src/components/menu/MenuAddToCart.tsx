@@ -1,18 +1,32 @@
 import { useState } from 'react';
 import { Minus, Plus } from 'lucide-react';
 import { cn } from '../../lib/cn';
-import { cartLineKey, loadMenuCart, saveMenuCart, type MenuCartLine } from '../../lib/menu-guest-cart';
-import { formatInr, type PriceVariant, type PricedMenuItem } from '../../lib/menu-pricing';
-import { MenuSheet, type MenuPlacement } from './MenuSheet';
+import {
+  cartLineKey, cartQtyForItem, decrementItemQty, loadMenuCart, menuCartStorageKey, saveMenuCart, type MenuCartLine,
+} from '../../lib/menu-guest-cart';
+import { type MenuItemExtra, type PriceVariant, type PricedMenuItem } from '../../lib/menu-pricing';
+import { MenuItemCustomizeSheet } from './MenuItemCustomizeSheet';
+import type { MenuPlacement } from './MenuSheet';
 
-export type CartContext = { slug: string; revision: number; onChange: () => void; compact?: boolean; placement?: MenuPlacement };
+export type CartContext = {
+  slug: string;
+  storageKey?: string;
+  revision: number;
+  onChange: () => void;
+  compact?: boolean;
+  placement?: MenuPlacement;
+};
 
-export function setCartQty(slug: string, line: Omit<MenuCartLine, 'qty'>, qty: number) {
-  const existing = loadMenuCart(slug);
+export function resolveCartStorageKey(cart: Pick<CartContext, 'slug' | 'storageKey'>) {
+  return cart.storageKey ?? menuCartStorageKey(cart.slug);
+}
+
+export function setCartQty(storageKey: string, line: Omit<MenuCartLine, 'qty'>, qty: number) {
+  const existing = loadMenuCart(storageKey);
   const at = existing.findIndex((row) => row.key === line.key);
-  if (qty <= 0) saveMenuCart(slug, existing.filter((row) => row.key !== line.key));
-  else if (at >= 0) saveMenuCart(slug, existing.map((row, i) => (i === at ? { ...row, qty } : row)));
-  else saveMenuCart(slug, [...existing, { ...line, qty }]);
+  if (qty <= 0) saveMenuCart(storageKey, existing.filter((row) => row.key !== line.key));
+  else if (at >= 0) saveMenuCart(storageKey, existing.map((row, i) => (i === at ? { ...row, qty } : row)));
+  else saveMenuCart(storageKey, [...existing, { ...line, qty }]);
 }
 
 /** "Add +" button that becomes a quantity stepper. */
@@ -51,34 +65,69 @@ export function cartLinesFor(itemId: string, name: string, item: PricedMenuItem,
   return price == null ? [] : [{ key: cartLineKey(itemId, null), itemId, variantId: null, variantLabel: null, name, priceInr: price }];
 }
 
-export function MenuAddToCart({ cart, lines, inline, wide }: { cart: CartContext; lines: Line[]; inline?: boolean; wide?: boolean }) {
-  const [picking, setPicking] = useState(false);
-  const stored = loadMenuCart(cart.slug);
-  const qty = (line: Line) => stored.find((row) => row.key === line.key)?.qty ?? 0;
-  const set = (line: Line, next: number) => { setCartQty(cart.slug, line, next); cart.onChange(); };
-  const first = lines[0];
-  if (!first) return null;
-  if (lines.length === 1) return <CartStepper name={first.name} qty={qty(first)} onChange={(n) => set(first, n)} compact={cart.compact} wide={wide} />;
+export function pickableLinesFor(itemId: string, name: string, item: PricedMenuItem, variants: PriceVariant[]) {
+  return cartLinesFor(itemId, name, item, variants).map((line) => ({
+    variantId: line.variantId,
+    variantLabel: line.variantLabel,
+    basePriceInr: line.priceInr,
+  }));
+}
 
-  const choices = (
-    <ul className="divide-y divide-line">
-      {lines.map((line) => (
-        <li key={line.key} className="flex items-center gap-3 py-2">
-          <span className="min-w-0 flex-1 [overflow-wrap:anywhere]"><span className="block font-medium">{line.variantLabel}</span>
-            <span className="block text-sm text-muted tabular-nums">{formatInr(line.priceInr)}</span></span>
-          <CartStepper name={`${line.name}, ${line.variantLabel}`} qty={qty(line)} onChange={(n) => set(line, n)} compact={cart.compact} />
-        </li>
-      ))}
-    </ul>
-  );
-  if (inline) return choices;
-  return <>
-    <CartStepper name={first.name} qty={lines.reduce((n, line) => n + qty(line), 0)} onChange={() => {}} onAdd={() => setPicking(true)} compact={cart.compact} wide={wide} />
-    {picking && (
-      <MenuSheet title={first.name} placement={cart.placement} onClose={() => setPicking(false)}
-        footer={<button type="button" onClick={() => setPicking(false)} className="min-h-11 w-full cursor-pointer rounded-lg bg-brand font-semibold text-white hover:bg-brand-dark">Done</button>}>
-        <div className="px-4 py-2"><p className="text-[13px]/[18px] font-medium text-body">Choose a size</p>{choices}</div>
-      </MenuSheet>
-    )}
-  </>;
+export function MenuAddToCart({
+  cart, lines, itemId, item, variants, itemExtras, inline, wide,
+}: {
+  cart: CartContext;
+  lines: Line[];
+  itemId?: string;
+  item?: PricedMenuItem;
+  variants?: PriceVariant[];
+  itemExtras?: MenuItemExtra[];
+  inline?: boolean;
+  wide?: boolean;
+}) {
+  const [customize, setCustomize] = useState(false);
+  const storageKey = resolveCartStorageKey(cart);
+  const stored = loadMenuCart(storageKey);
+  const qty = (line: Line) => stored.find((row) => row.key === line.key)?.qty ?? 0;
+  const set = (line: Line, next: number) => { setCartQty(storageKey, line, next); cart.onChange(); };
+  const first = lines[0];
+  const extrasList = itemExtras ?? item?.extras ?? [];
+  const hasExtras = extrasList.length > 0;
+  const id = itemId ?? first?.itemId;
+  const pricedItem = item ?? (first ? { priceInr: first.priceInr, displayPriceInr: first.priceInr } as PricedMenuItem : undefined);
+  const pickable = id && pricedItem ? pickableLinesFor(id, first.name, pricedItem, variants ?? []) : [];
+  const multiVariant = pickable.length > 1;
+  const needsSheet = Boolean(id && pricedItem && (hasExtras || multiVariant));
+
+  if (!first) return null;
+
+  if (needsSheet) {
+    const totalQty = cartQtyForItem(storageKey, id!);
+    const openCustomize = () => setCustomize(true);
+    const changeQty = (next: number) => {
+      if (next < totalQty) {
+        saveMenuCart(storageKey, decrementItemQty(storageKey, id!));
+        cart.onChange();
+      } else if (next > totalQty) openCustomize();
+    };
+    if (inline) {
+      return (
+        <button type="button" onClick={openCustomize} className="text-sm font-semibold text-brand hover:underline">
+          {hasExtras ? 'Customize' : 'Choose size'}
+        </button>
+      );
+    }
+    return (
+      <>
+        <CartStepper name={first.name} qty={totalQty} onChange={changeQty} onAdd={openCustomize} compact={cart.compact} wide={wide} />
+        {customize && (
+          <MenuItemCustomizeSheet cart={cart} itemId={id!} name={first.name} item={{ ...pricedItem!, extras: extrasList }}
+            variants={variants ?? []} pickableLines={pickable} placement={cart.placement} onClose={() => setCustomize(false)} />
+        )}
+      </>
+    );
+  }
+
+  if (lines.length === 1) return <CartStepper name={first.name} qty={qty(first)} onChange={(n) => set(first, n)} compact={cart.compact} wide={wide} />;
+  return null;
 }

@@ -194,6 +194,7 @@ export function CategoryDialog({ hub, change, onClose, onSaved }: {
   const [position, setPosition] = useState(String((change.kind === 'move' && change.position) || original));
   const [sizes, setSizes] = useState(initialSizes);
   const [confirming, setConfirming] = useState(false);
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const { busy, error, setError, run } = useMutation();
   const label = hub.copy.categoryLabel;
   const lower = label.toLowerCase();
@@ -259,6 +260,8 @@ export function CategoryDialog({ hub, change, onClose, onSaved }: {
   return (
     <CatalogDialog title={title} description={kind === 'edit' ? category?.name : undefined} sheet={kind === 'delete' || kind === 'move'}
       onClose={onClose} busy={busy} dirty={dirty} error={error}
+      onDelete={kind === 'edit' && category && !category.itemCount ? () => setConfirmDelete(true) : undefined}
+      deleteLabel={`Delete ${lower}`}
       submit={{
         form: formId,
         label: kind === 'delete' ? `Delete ${lower}` : kind === 'move' ? 'Move' : `Save ${lower}`,
@@ -292,6 +295,14 @@ export function CategoryDialog({ hub, change, onClose, onSaved }: {
       </form>
       <ConfirmDialog open={confirming} title="Remove sizes?" confirmLabel="Remove and save" busy={busy} onConfirm={() => void save()} onClose={() => setConfirming(false)}>
         Removing {removed.map((size) => `“${size.name}”`).join(', ')} deletes those prices for all {items} in this {lower}.
+      </ConfirmDialog>
+      <ConfirmDialog open={confirmDelete} title={`Delete ${lower}?`} confirmLabel={`Delete ${lower}`} busy={busy}
+        onConfirm={() => void run(async () => {
+          if (!category) return;
+          await api(`${base}/categories/${category.id}`, { method: 'DELETE' });
+          onSaved(`${label} deleted`);
+        })} onClose={() => setConfirmDelete(false)}>
+        “{name}”{category?.priceVariants.length ? ' and its sizes' : ''} will be permanently deleted.
       </ConfirmDialog>
     </CatalogDialog>
   );

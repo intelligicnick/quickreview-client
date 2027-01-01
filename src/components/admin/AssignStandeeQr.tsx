@@ -6,6 +6,7 @@ type ExistingCode = {
   code: string;
   isMenuQr: boolean | null;
   isPrinted?: boolean;
+  batchId?: string;
 };
 
 type StockRow = {
@@ -26,9 +27,20 @@ function kindLabel(isMenuQr: boolean | null): string {
   return 'Revisit';
 }
 
+function isDigital(row: ExistingCode): boolean {
+  return row.batchId === 'merchant-digital';
+}
+
+const PRINTED_WARNING =
+  'This standee is already printed. Changing it will stop the current printed QR from working. Continue?';
+
 export function AssignStandeeQr({ locationId, locationName, existingCodes, onAssigned }: Props) {
-  const hasPrintedStandee = useMemo(
-    () => existingCodes.some((row) => row.isPrinted),
+  const printedStandee = useMemo(
+    () => existingCodes.find((row) => row.isPrinted && !isDigital(row)),
+    [existingCodes],
+  );
+  const currentStandee = useMemo(
+    () => existingCodes.find((row) => !isDigital(row)),
     [existingCodes],
   );
 
@@ -38,29 +50,32 @@ export function AssignStandeeQr({ locationId, locationName, existingCodes, onAss
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
+  async function loadStock() {
+    try {
+      const data = await api<StockRow[]>('/api/admin/qr-codes?unassigned=true&printed=true');
+      setStock(data);
+      setError(null);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : 'Could not load QR stock');
+    }
+  }
+
   useEffect(() => {
-    if (hasPrintedStandee) return;
-    void (async () => {
-      try {
-        const data = await api<StockRow[]>('/api/admin/qr-codes?unassigned=true&printed=true');
-        setStock(data);
-        setError(null);
-      } catch (err) {
-        setError(err instanceof ApiError ? err.message : 'Could not load QR stock');
-      }
-    })();
-  }, [hasPrintedStandee, locationId]);
+    void loadStock();
+  }, [locationId]);
 
   async function assign() {
     if (!codeId) return;
+    if (printedStandee && !window.confirm(PRINTED_WARNING)) return;
     setBusy(true);
     setError(null);
     try {
       await api(`/api/admin/qr-codes/${codeId}/assign`, {
         method: 'POST',
-        body: { locationId, kind },
+        body: { locationId, kind, replacePrinted: Boolean(printedStandee) },
       });
       setCodeId('');
+      await loadStock();
       onAssigned();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : 'Could not assign standee');
@@ -69,32 +84,41 @@ export function AssignStandeeQr({ locationId, locationName, existingCodes, onAss
     }
   }
 
-  if (hasPrintedStandee) {
-    return (
-      <div className="mt-3 rounded-xl border border-line bg-paper px-3 py-2">
-        <p className="text-xs font-semibold uppercase tracking-wide text-muted">Physical standee</p>
-        <ul className="mt-1 space-y-1 text-sm">
+  return (
+    <div className="mt-3 rounded-[var(--admin-radius-ctl)] border border-dashed border-[var(--admin-border)] p-3">
+      <p className="admin-label uppercase">{currentStandee ? 'Change standee' : 'Assign printed standee'}</p>
+      <p className="admin-meta mt-0.5 text-xs">
+        {printedStandee
+          ? `${printedStandee.code} is printed. Changing it stops that QR from working.`
+          : currentStandee
+            ? `${currentStandee.code} is not printed yet, so you can swap it for ${locationName}.`
+            : `Spot registration for ${locationName}`}
+      </p>
+      {printedStandee ? (
+        <p className="mt-2 rounded-[var(--admin-radius-ctl)] bg-[var(--admin-danger-soft)] px-2 py-1.5 text-xs text-[var(--admin-danger)]">
+          Warning: this merchant already has a printed standee. The old printed QR will stop working after you change it.
+        </p>
+      ) : null}
+      {existingCodes.length > 0 ? (
+        <ul className="mt-2 space-y-1 text-sm">
           {existingCodes.map((row) => (
             <li key={row.id ?? row.code}>
-              <span className="font-mono font-semibold">{row.code}</span>
-              <span className="text-muted"> · {kindLabel(row.isMenuQr)}</span>
+              <span className="font-mono-admin font-semibold">{row.code}</span>
+              <span className="text-[var(--admin-muted)]">
+                {' '}
+                · {isDigital(row) ? 'Activation' : kindLabel(row.isMenuQr)}
+                {row.isPrinted ? ' · Printed' : ' · Not printed'}
+              </span>
             </li>
           ))}
         </ul>
-      </div>
-    );
-  }
-
-  return (
-    <div className="mt-3 rounded-xl border border-dashed border-line bg-paper px-3 py-3">
-      <p className="text-xs font-semibold uppercase tracking-wide text-muted">Assign printed standee</p>
-      <p className="mt-0.5 text-xs text-muted">Spot registration for {locationName}</p>
-      {error ? <p className="mt-2 text-xs text-red-600">{error}</p> : null}
+      ) : null}
+      {error ? <p className="mt-2 text-xs text-[var(--admin-danger)]">{error}</p> : null}
       <div className="mt-2 grid gap-2 sm:grid-cols-3">
         <select
           value={codeId}
           onChange={(e) => setCodeId(e.target.value)}
-          className="min-h-10 rounded-xl border border-line bg-white px-3 text-sm"
+          className="admin-ctl admin-ctl-form px-3 text-sm"
         >
           <option value="">Select code</option>
           {stock.map((row) => (
@@ -106,7 +130,7 @@ export function AssignStandeeQr({ locationId, locationName, existingCodes, onAss
         <select
           value={kind}
           onChange={(e) => setKind(e.target.value as 'review' | 'menu')}
-          className="min-h-10 rounded-xl border border-line bg-white px-3 text-sm"
+          className="admin-ctl admin-ctl-form px-3 text-sm"
         >
           <option value="review">Review QR</option>
           <option value="menu">QuickPick QR</option>
@@ -115,13 +139,13 @@ export function AssignStandeeQr({ locationId, locationName, existingCodes, onAss
           type="button"
           disabled={busy || !codeId}
           onClick={() => void assign()}
-          className="min-h-10 rounded-xl bg-ink px-3 text-sm font-semibold text-white disabled:opacity-50"
+          className="admin-btn-primary text-sm"
         >
-          Assign standee
+          {currentStandee ? 'Change standee' : 'Assign standee'}
         </button>
       </div>
       {stock.length === 0 && !error ? (
-        <p className="mt-2 text-xs text-muted">No printed unassigned codes in stock.</p>
+        <p className="admin-meta mt-2 text-xs">No printed unassigned codes in stock.</p>
       ) : null}
     </div>
   );

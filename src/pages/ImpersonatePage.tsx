@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { api, ApiError } from '../lib/api';
+import { api, ApiError, getAccessToken } from '../lib/api';
 import { useAuth } from '../lib/auth';
 import {
   clearImpersonateResume,
@@ -35,6 +35,10 @@ export function ImpersonatePage() {
         const resume = peekImpersonateResume(ticket);
         if (!resume) {
           releaseImpersonateLock(ticket);
+          if (getAccessToken()) {
+            navigate('/app', { replace: true });
+            return;
+          }
           throw new Error('RESUME_MISSING');
         }
         try {
@@ -52,9 +56,6 @@ export function ImpersonatePage() {
         }
       })();
       enterByTicket.set(ticket, existing);
-      void existing.finally(() => {
-        enterByTicket.delete(ticket);
-      });
     }
 
     void existing.catch((err: unknown) => {

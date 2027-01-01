@@ -229,7 +229,7 @@ function ConnectEditor({ path }: { path: string }) {
       );
     }
     if (view === 'leads') {
-      return <div><MobileHeader title="Leads" onBack={back} />{leadsList}{dialogs}</div>;
+      return <div><MobileHeader title="Contacts exchanged" onBack={back} />{leadsList}{dialogs}</div>;
     }
     if (Object.hasOwn(SECTIONS, view)) {
       const id = view as SectionId;
@@ -291,8 +291,8 @@ function ConnectEditor({ path }: { path: string }) {
           </Panel>
           <Panel flush>
             <ul className="divide-y divide-line">
-              <ListRow leading={tile(Users)} title="Leads" onClick={() => open('leads')}
-                subtitle={hub.leadCount ? `${hub.leadCount} ${hub.leadCount === 1 ? 'lead' : 'leads'}` : 'No leads yet'} />
+              <ListRow leading={tile(Users)} title="Contacts exchanged" onClick={() => open('leads')}
+                subtitle={hub.leadCount ? `${hub.leadCount} ${hub.leadCount === 1 ? 'contact exchanged' : 'contacts exchanged'}` : 'No contacts exchanged yet'} />
             </ul>
           </Panel>
           {/* Only appears if the phone's own back gesture left an editor with unsaved edits. */}
@@ -318,7 +318,7 @@ function ConnectEditor({ path }: { path: string }) {
       />
       {gateNote}
       <Tabs aria-label="Sections" value={tab} onChange={(id) => setParams(id === 'leads' ? { view: 'leads' } : {}, { replace: true })}
-        items={[{ id: 'edit', label: 'Edit card', icon: <SquarePen /> }, { id: 'leads', label: `Leads (${hub.leadCount})`, icon: <UserPlus /> }]} />
+        items={[{ id: 'edit', label: 'Edit card', icon: <SquarePen /> }, { id: 'leads', label: `Contacts exchanged (${hub.leadCount})`, icon: <UserPlus /> }]} />
       {tab === 'leads' ? (
         <>
           {leadsList}

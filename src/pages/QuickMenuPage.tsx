@@ -10,7 +10,7 @@ import { catalogBundlesTabIsCombos, catalogBundlesTabLabel } from '../lib/catalo
 import { countLabel, formatCount, normalizeCatalogCopy } from '../lib/catalog-copy';
 import type { CatalogGuestLayout } from '../lib/catalog-guest-layout';
 import type { MenuCombo } from '../lib/menu-combos';
-import type { PricedMenuItem, PriceVariant } from '../lib/menu-pricing';
+import type { MenuItemExtra, PricedMenuItem, PriceVariant } from '../lib/menu-pricing';
 import { isProductAccessLive, type ProductAccessLike } from '../lib/product-access';
 import type { MenuImagePlaceholder } from '../components/menu/MenuItemImageCarousel';
 import { PageHeader } from '../components/PageHeader';
@@ -40,6 +40,7 @@ export type MenuItem = PricedMenuItem & {
   isAvailable: boolean;
   isFeatured?: boolean;
   isCombo?: boolean;
+  extras?: MenuItemExtra[];
 };
 
 export type MenuCategory = {
@@ -290,6 +291,7 @@ function Workspace({ locationId }: { locationId: string }) {
   const overlays = <>
     {toast}
     {change && canManage && <CategoryDialog hub={hub} change={change} onClose={() => setChange(undefined)} onSaved={(text, id, warning) => {
+      if (change.kind === 'delete' && change.category.id === categoryId) setCategoryId('');
       setChange(undefined);
       if (id && tab === 'primary') setCategoryId(id);
       void (warning ? refresh(undefined, text) : refresh(text));
@@ -324,7 +326,9 @@ function Workspace({ locationId }: { locationId: string }) {
     {tab === 'primary' && (
       <CatalogItems hub={hub} categoryId={categoryId} initialQuery={query.slice(0, 120)} visit={visit} onCategory={setCategoryId}
         onImport={() => navigateTab('import')} onCreateCategory={() => setChange({ kind: 'create' })}
-        onManageCategories={() => navigateTab(categoriesTab ? 'bundles' : 'categories')} onWarning={(text) => void refresh(undefined, text)} refresh={refresh} />
+        onManageCategories={() => navigateTab(categoriesTab ? 'bundles' : 'categories')}
+        onDeleteCategory={(category) => setChange({ kind: 'delete', category })}
+        onWarning={(text) => void refresh(undefined, text)} refresh={refresh} />
     )}
     {tab === 'bundles' && (combos ? <QuickCommerceCombosPanel hub={hub} bundleTabLabel={bundleLabel} refresh={refresh} /> : categories)}
     {tab === 'featured' && featured && <CatalogSpecials hub={hub} label={featured.label} refresh={refresh} />}

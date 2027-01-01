@@ -1,7 +1,7 @@
 import { createContext, useContext, useEffect, useMemo, useState, type InputHTMLAttributes, type ReactNode, type SelectHTMLAttributes } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronLeft, ChevronRight, Image as ImageIcon, Search } from 'lucide-react';
-import { api, ApiError } from '../../lib/api';
+import { api, ApiError, mediaSrc } from '../../lib/api';
 import { cn } from '../../lib/cn';
 import { formatCount } from '../../lib/catalog-copy';
 import { filterMenuCatalog } from '../../lib/menu-pricing';
@@ -46,8 +46,9 @@ export function TabAction({ children }: { children: ReactNode }) {
 
 export function Thumb({ src, className = 'h-11 w-[52px] md:h-9 md:w-11' }: { src?: string | null; className?: string }) {
   const [broken, setBroken] = useState('');
-  return src && broken !== src ? (
-    <img src={src} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(src)}
+  const resolved = mediaSrc(src);
+  return resolved && broken !== src ? (
+    <img src={resolved} alt="" loading="lazy" decoding="async" draggable={false} onError={() => setBroken(src!)}
       className={cn('shrink-0 rounded-md object-cover', className)} />
   ) : (
     <span aria-hidden className={cn('grid shrink-0 place-items-center rounded-md bg-paper text-muted inset-ring inset-ring-line/60', className)}>

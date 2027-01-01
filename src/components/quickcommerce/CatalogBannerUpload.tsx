@@ -1,6 +1,6 @@
 import { useRef, useState } from 'react';
 import { ImagePlus, Trash2 } from 'lucide-react';
-import { api, apiForm } from '../../lib/api';
+import { api, apiForm, mediaSrc } from '../../lib/api';
 import { Alert, Button, ConfirmDialog } from '../ui';
 import { useMutation } from './catalog-ui';
 
@@ -37,7 +37,7 @@ export function CatalogBannerUpload({ locationId, bannerUrl, onUpdated }: Props)
   return (
     <div className="flex flex-col gap-3">
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-        {bannerUrl && <img src={bannerUrl} alt="Current banner" className="aspect-[3/1] w-full shrink-0 rounded-lg object-cover sm:w-48" />}
+        {bannerUrl && <img src={mediaSrc(bannerUrl)} alt="Current banner" className="aspect-[3/1] w-full shrink-0 rounded-lg object-cover sm:w-48" />}
         <div className="min-w-0 flex-1">
           <h3 className="font-semibold text-ink">Banner</h3>
           <p className="text-[13px]/[19px] text-muted">Shown at the top of your guest page. Use a wide image, such as 1200×400, up to 25 MB.</p>

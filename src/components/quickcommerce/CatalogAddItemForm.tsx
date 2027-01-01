@@ -2,7 +2,8 @@ import { useId, useRef, useState, type FormEvent } from 'react';
 import { Pencil } from 'lucide-react';
 import { api } from '../../lib/api';
 import { snapshotJson } from '../../lib/form-snapshot';
-import { itemPriceOptionsFromDraft, parsePriceInput, type ProductOptionDraft, variantPricesFromDraft } from '../../lib/menu-pricing';
+import { itemExtrasFromDraft, itemPriceOptionsFromDraft, parsePriceInput, type ItemExtraDraft, type ProductOptionDraft, variantPricesFromDraft } from '../../lib/menu-pricing';
+import { ItemExtrasEditor } from './ItemExtrasEditor';
 import type { Hub, MenuCategory, MenuItem } from '../../pages/QuickMenuPage';
 import { Alert, Button, Field, Segmented, useIsMobile } from '../ui';
 import { CategoryDialog } from './CatalogCategories';
@@ -22,6 +23,7 @@ type Draft = {
   isFeatured: boolean;
   variantPrices: Record<string, string>;
   productOptions: ProductOptionDraft[];
+  itemExtras: ItemExtraDraft[];
 };
 
 type Props = {
@@ -46,6 +48,7 @@ function initialDraft(item: MenuItem | undefined, categoryScoped: boolean): Draf
     isFeatured: item?.isFeatured ?? false,
     variantPrices,
     productOptions: categoryScoped ? [] : (item?.priceVariants ?? []).map(({ id, name }) => ({ id, name, price: variantPrices[id] ?? '' })),
+    itemExtras: (item?.extras ?? []).map(({ id, name, priceInr }) => ({ id, name, price: String(priceInr) })),
   };
 }
 
@@ -123,6 +126,18 @@ export function CatalogAddItemForm({ hub, category, item, onClose, onDelete, onS
       body.priceInr = price;
       if (!categoryScoped && item) body.itemPriceOptions = [];
     }
+    const extraDraft = draft.itemExtras.filter((row) => row.name.trim());
+    if (extraDraft.length) {
+      const names = extraDraft.map((row) => row.name.trim().toLowerCase());
+      if (new Set(names).size !== names.length) return setError('Use a different name for each customize option.');
+      const itemExtras = itemExtrasFromDraft(draft.itemExtras);
+      if (!itemExtras) return setError('Enter a price of zero or more for each customize option.');
+      body.itemExtras = itemExtras;
+    } else if (item) {
+      body.itemExtras = [];
+    } else {
+      body.itemExtras = [];
+    }
 
     submitting.current = true;
     setSaving(true);
@@ -138,18 +153,17 @@ export function CatalogAddItemForm({ hub, category, item, onClose, onDelete, onS
         });
       }
     } catch (err) {
-      submitting.current = false;
-      setSaving(false);
       setError(errorText(err));
       return;
+    } finally {
+      submitting.current = false;
+      setSaving(false);
     }
     if (repeat) {
       const next = { categoryId: selected.id, draft: initialDraft(undefined, categoryScoped) };
       setInitial(next);
       setDraft(next.draft);
       setPhoto(null);
-      submitting.current = false;
-      setSaving(false);
       if (warning) setError(warning); else setSaved(`“${name}” saved. Add the next ${noun}.`);
       requestAnimationFrame(focusName);
     }
@@ -224,6 +238,13 @@ export function CatalogAddItemForm({ hub, category, item, onClose, onDelete, onS
                 onOptionsChange={(productOptions) => change({ productOptions })}
                 onSinglePriceChange={(price) => change({ price })} />
             )}
+          </section>
+          <section className="flex flex-col gap-3 md:border-t md:border-line md:pt-5">
+            <div>
+              <h3 className="text-base/[23px] font-semibold">Customize</h3>
+              <p className="text-[13px]/[19px] text-muted max-md:hidden">Optional add-ons or removals guests can pick when ordering (free or paid).</p>
+            </div>
+            <ItemExtrasEditor extras={draft.itemExtras} onChange={(itemExtras) => change({ itemExtras })} />
           </section>
           <div className="flex flex-col gap-4 md:border-t md:border-line md:pt-5">
             <SwitchRow title="Available" hint={`Guests can see and ${hub.menuCartEnabled ? 'order' : 'browse'} it`}

@@ -5,6 +5,7 @@ import type { CatalogGuestLayout } from '../../lib/catalog-guest-layout';
 import { plainMenuDescription } from '../../lib/menu-description';
 import { cartLinesFor, MenuAddToCart, type CartContext } from './MenuAddToCart';
 import { MenuItemDetailSheet } from './MenuItemDetailSheet';
+import { VegMark } from './VegMark';
 import { MenuItemImageCarousel } from './MenuItemImageCarousel';
 import type { MenuPlacement } from './MenuSheet';
 
@@ -17,6 +18,7 @@ export type MenuCatalogItemModel = PricedMenuItem & {
   isNonVeg: boolean;
   isAvailable?: boolean;
   isFeatured?: boolean;
+  extras?: PricedMenuItem['extras'];
 };
 
 type Props = {
@@ -30,16 +32,6 @@ type Props = {
   placement?: MenuPlacement;
   unavailableLabel?: string;
 };
-
-/** Veg is a circle and non-veg a triangle, so the meaning does not rely on colour. */
-function VegMark({ isNonVeg }: { isNonVeg: boolean }) {
-  return (
-    <svg viewBox="0 0 12 12" role="img" aria-label={isNonVeg ? 'Non-veg' : 'Veg'} className={cn('mr-1.5 inline size-3 -translate-y-px', isNonVeg ? 'text-red-700' : 'text-green-700')}>
-      <rect x="0.75" y="0.75" width="10.5" height="10.5" rx="1.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-      {isNonVeg ? <path d="M6 3 9 8.5H3z" fill="currentColor" /> : <circle cx="6" cy="6" r="2.75" fill="currentColor" />}
-    </svg>
-  );
-}
 
 export const guestText = (compact?: boolean) => ({
   name: compact ? 'text-[13px]/[17px] font-semibold' : 'text-base/[22px] font-semibold',
@@ -64,17 +56,18 @@ export function MenuCatalogItem({ layout, item, category, showVegBadge, category
       {rows.length > max && <span className="block text-muted">+{rows.length - max} more</span>}</>
     : price !== '—' && <span className="block">{price}</span>;
   const soldOut = unavailable && <span className={cn('block font-semibold text-body', compact ? 'text-[11px]/[15px]' : 'text-xs/[17px]')}>{unavailableLabel}</span>;
-  const action = (wide?: boolean) => cart && lines.length > 0 && <MenuAddToCart cart={cart} lines={lines} wide={wide} />;
+  const action = (wide?: boolean) => cart && lines.length > 0 && (
+    <MenuAddToCart cart={cart} lines={lines} itemId={item.id} item={item} variants={variants} itemExtras={item.extras} wide={wide} />
+  );
   const name = <span className={cn('block [overflow-wrap:anywhere]', t.name, unavailable ? 'text-muted' : 'text-ink')}>{mark}{item.name}</span>;
 
   const sheet = open && (
     <MenuItemDetailSheet onClose={() => setOpen(false)} name={item.name} description={item.description} imageUrls={item.imageUrls} imageUrl={item.imageUrl}
       vegMark={mark} placement={placement}
-      footer={cart && lines.length > 1 ? <MenuAddToCart cart={cart} lines={lines} inline />
-        : price !== '—' || unavailable ? (
+      footer={cart && lines.length > 0 && (price !== '—' || unavailable) ? (
           <div className="flex items-center justify-between gap-3">
             <div className="font-semibold tabular-nums">{priceLines()}{soldOut}</div>
-            {action()}
+            <MenuAddToCart cart={cart} lines={lines} itemId={item.id} item={item} variants={variants} itemExtras={item.extras} />
           </div>
         ) : undefined} />
   );

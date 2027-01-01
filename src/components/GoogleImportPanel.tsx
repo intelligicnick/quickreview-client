@@ -225,7 +225,7 @@ export function GoogleImportPanel({ onImported }: { onImported: () => void }) {
               id="google-place-search"
               value={searchQuery}
               onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="e.g. Patel Jewellers, Panvel"
+              placeholder="Your business name on Google"
               className="min-h-11 min-w-0 flex-1 rounded-xl border border-line px-3 text-base sm:text-sm outline-none ring-brand/20 focus:border-brand focus:ring-4"
             />
             <button

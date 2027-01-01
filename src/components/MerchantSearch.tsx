@@ -19,6 +19,7 @@ import { fetchCrmState } from '../lib/crm/server-sync';
 import type { CrmState } from '../lib/crm/types';
 import { initialsFromName } from '../lib/initials';
 import { useLocationContext, type LocationOption } from '../lib/location-context';
+import { isMerchantPathVisible, isMerchantProductLive } from '../lib/merchant-product-visibility';
 import { isProductAccessLive, type ProductAccessLike } from '../lib/product-access';
 import { formatMenuItemPrice } from '../lib/menu-pricing';
 import type { MenuItem } from '../pages/QuickMenuPage';
@@ -296,7 +297,7 @@ const CATALOGUE = '/app/quickcommerce?tab=primary';
 const PAGES: Destination[] = [
   { title: 'Dashboard', to: '/app', icon: LayoutDashboard, keywords: 'home' },
   { title: 'QuickReview', to: '/app/quickreview', icon: Star, keywords: 'reviews' },
-  { title: 'QuickConnect', to: '/app/quickconnect', icon: IdCard, keywords: 'business card leads' },
+  { title: 'QuickConnect', to: '/app/quickconnect', icon: IdCard, keywords: 'business card contacts exchanged leads' },
   { title: 'QuickDesign', to: '/app/quickdesign', icon: Palette, keywords: 'poster design' },
   { title: 'QuickPick', to: '/app/quickcommerce', icon: ShoppingBag, keywords: 'catalogue catalog menu quickcommerce' },
   { title: 'CRM', to: crmPath(), icon: Users, keywords: 'quickcrm' },
@@ -460,14 +461,16 @@ function MerchantResults({ anchor, location, locating, restaurant, onClose }: {
         join(price !== '—' && price, !item.isAvailable && 'Unavailable') || undefined, `item-${item.id}`);
     }
 
+    const billingReady = !loading;
     const reviewLive = live(products?.quickReview);
+    const menuLive = isMerchantProductLive(products, 'quickMenu') && billingReady;
     if (q) {
       const pages = [
-        ...PAGES,
-        ...(locationId ? [{ title: 'Menu items', to: CATALOGUE, icon: ShoppingBag, keywords: 'quickpick catalogue' }] : []),
+        ...PAGES.filter((page) => isMerchantPathVisible(page.to, products, billingReady)),
+        ...(locationId && menuLive ? [{ title: 'Menu items', to: CATALOGUE, icon: ShoppingBag, keywords: 'quickpick catalogue' }] : []),
         ...(reviewLive ? REVIEW_PAGES : []),
         ...(crm ? CRM_PAGES : []),
-        ...(restaurant ? RESTAURANT_PAGES : []),
+        ...(restaurant && menuLive ? RESTAURANT_PAGES : []),
       ];
       const found = pages.filter((page) => matches(page.title, page.keywords));
       found.sort((a, b) => Number(b.title.toLowerCase().startsWith(q)) - Number(a.title.toLowerCase().startsWith(q)));
@@ -478,8 +481,8 @@ function MerchantResults({ anchor, location, locating, restaurant, onClose }: {
     if (crm) actions.push({ title: 'New quotation', to: crmPath('quotations/new'), icon: Plus, keywords: 'create add quote', always: true });
     if (crmSetup) actions.push({ title: 'Set up CRM', to: crmPath('onboarding'), icon: Users, always: true });
     if (reviewLive) actions.push({ title: 'Share review link', to: '/app/quickreview', icon: Share2, keywords: 'qr copy', always: true });
-    if (products?.quickScan?.unlocked) actions.push({ title: 'Scan card', to: '/app/quickscan', icon: ScanLine, keywords: 'business visiting' });
-    if (products?.quickDesign?.unlocked) actions.push({ title: 'Make poster', to: '/app/quickdesign', icon: Palette, keywords: 'create design' });
+    if (isMerchantProductLive(products, 'quickScan') && billingReady) actions.push({ title: 'Scan card', to: '/app/quickscan', icon: ScanLine, keywords: 'business visiting' });
+    if (isMerchantProductLive(products, 'quickDesign') && billingReady) actions.push({ title: 'Make poster', to: '/app/quickdesign', icon: Palette, keywords: 'create design' });
     if (crm) {
       actions.push(
         { title: 'Add customer', to: crmPath('customers/new'), icon: UserPlus, keywords: 'new create' },
@@ -498,10 +501,13 @@ function MerchantResults({ anchor, location, locating, restaurant, onClose }: {
 
     if (!q && !rows.length && !pending) {
       const shortcuts = locationId ? ['/app/quickcommerce', crmPath(), '/app/subscription', '/app/settings'] : ['/app/businesses', '/app/settings'];
-      for (const to of shortcuts) link('Pages', PAGES.find((page) => page.to === to)!);
+      for (const to of shortcuts) {
+        const page = PAGES.find((p) => p.to === to);
+        if (page && isMerchantPathVisible(page.to, products, billingReady)) link('Pages', page);
+      }
     }
     return rows;
-  }, [crm, crmSetup, locationId, menuResults, navigate, pending, products, q, query, restaurant]);
+  }, [crm, crmSetup, loading, locationId, menuResults, navigate, pending, products, q, query, restaurant]);
 
   const failure = join(error, menuResults?.failed && 'Menu items couldn’t load.');
   const status = pending

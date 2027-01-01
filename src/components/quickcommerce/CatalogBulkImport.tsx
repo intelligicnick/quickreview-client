@@ -2,7 +2,7 @@ import { useRef, useState } from 'react';
 import { Download, Upload } from 'lucide-react';
 import { api } from '../../lib/api';
 import { countLabel } from '../../lib/catalog-copy';
-import type { BulkImportResult } from '../../lib/catalog-bulk-import';
+import { bulkImportColumns, type BulkImportResult } from '../../lib/catalog-bulk-import';
 import type { Hub } from '../../pages/QuickMenuPage';
 import { Alert, Button, Panel } from '../ui';
 
@@ -15,13 +15,27 @@ export function CatalogBulkImport({ hub, refresh }: { hub: Hub; refresh: (messag
   const { copy } = hub;
   const nouns = copy.itemLabelPlural.toLowerCase();
   const plural = copy.categoryLabelPlural.toLowerCase();
+  const sample = {
+    showVegBadge: copy.showVegBadge,
+    featured: copy.tabs.some((t) => t.id === 'featured' && t.enabled),
+    categories: hub.categories.map((category) => category.name),
+    sizes: hub.priceVariantScope === 'category'
+      ? hub.categories.flatMap((category) => category.priceVariants.map((variant) => variant.name))
+      : hub.categories.flatMap((category) => category.items.flatMap((item) => (item.priceVariants ?? []).map((variant) => variant.name))),
+  };
+  const columns = bulkImportColumns(sample).map((col) => {
+    if (col === 'type') return 'type (veg/non-veg)';
+    if (col === 'available' || col === 'featured') return `${col} (yes/no)`;
+    if (col === 'variant_name' || col === 'image_url' || col === 'description') return `${col} (optional)`;
+    return col;
+  }).join(', ');
 
   async function downloadSample() {
     setDownloading(true);
     setError('');
     try {
       const { downloadBulkImportSample } = await import('../../lib/catalog-bulk-import');
-      downloadBulkImportSample();
+      downloadBulkImportSample(sample);
     } catch {
       setError('Could not download the sample. Check your connection and retry.');
     } finally {
@@ -55,7 +69,7 @@ export function CatalogBulkImport({ hub, refresh }: { hub: Hub; refresh: (messag
       <Panel title={`Import ${nouns} from a spreadsheet`} subtitle={`Download the sample, fill in your ${nouns}, then upload it. Missing ${plural} are created for you.`}>
         <div className="flex flex-col gap-4">
           <p className="rounded-lg bg-paper p-3 text-[13px]/[19px] text-body [overflow-wrap:anywhere]">
-            Columns: category, item_name, description, variant_name (optional), price_inr, available (yes/no)
+            Columns: {columns}
           </p>
           <div className="flex flex-col gap-2 sm:flex-row">
             <Button variant="secondary" loading={downloading} onClick={() => void downloadSample()}>

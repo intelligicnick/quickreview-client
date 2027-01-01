@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { ArrowUpRight, Check, ChevronRight, Phone, ReceiptText, RefreshCw, Share2, ShoppingCart, User } from 'lucide-react';
 import { ApiError } from '../../lib/api';
@@ -12,6 +12,7 @@ import {
 import type { Hub } from '../../pages/QuickMenuPage';
 import { Alert, Button, ConfirmDialog, EmptyState, ErrorState, IconButton, LoadingState, Segmented, StatusPill, useIsMobile } from '../ui';
 import type { StatusPillVariant } from '../ui/StatusPill';
+import { MenuGuestPreview } from '../menu/MenuGuestPreview';
 import { TakingOrders } from './CatalogAvailability';
 import { CatalogDialog } from './CatalogDialog';
 import { saveCartEnabled } from './QuickCommerceCartSettings';
@@ -29,7 +30,14 @@ const statuses = Object.keys(MENU_ORDER_STATUS_LABEL) as MenuOrderStatus[];
 type Filter = 'open' | MenuOrderStatus;
 
 const reference = (order: MenuOrder) => `Order #${order.id.slice(-6).toUpperCase()}`;
-const lineName = (line: MenuOrder['lines'][number]) => `${line.qty > 1 ? `${line.qty} ` : ''}${line.name}${line.variantLabel ? ` (${line.variantLabel})` : ''}`;
+function formatOrderExtras(line: MenuOrder['lines'][number]) {
+  if (!line.extras?.length) return '';
+  return line.extras.map((row) => (row.priceInr > 0 ? `${row.name} +${formatInr(row.priceInr)}` : row.name)).join(', ');
+}
+const lineName = (line: MenuOrder['lines'][number]) => {
+  const bits = [line.variantLabel, formatOrderExtras(line)].filter(Boolean).join(', ');
+  return `${line.qty > 1 ? `${line.qty} ` : ''}${line.name}${bits ? ` (${bits})` : ''}`;
+};
 const summary = (order: MenuOrder) => order.lines.map(lineName).join(', ');
 const matches = (order: MenuOrder, filter: Filter) => (filter === 'open' ? Boolean(MENU_ORDER_NEXT_STATUS[order.status]) : order.status === filter);
 const Pill = ({ status }: { status: MenuOrderStatus }) => <StatusPill variant={tone[status]} dot={false} label={MENU_ORDER_STATUS_LABEL[status]} />;
@@ -63,6 +71,7 @@ export function QuickCommerceOrdersPanel({ hub, refresh, onNavigate }: Props) {
   const [failed, setFailed] = useState<{ order: MenuOrder; action: Action; message: string } | null>(null);
   const [cancelling, setCancelling] = useState(false);
   const [pausing, setPausing] = useState(false);
+  const [takeOrder, setTakeOrder] = useState(false);
   const pause = useMutation();
   const pending = useRef(false);
   const latest = useRef({ count: hub.counts.newOrders, refresh });
@@ -146,11 +155,25 @@ export function QuickCommerceOrdersPanel({ hub, refresh, onNavigate }: Props) {
     </div>
   );
   const detail = all.find((order) => order.id === openId);
+  const takeOrderCategories = useMemo(
+    () => hub.categories
+      .map((category) => ({
+        id: category.id,
+        name: category.name,
+        priceVariants: category.priceVariants,
+        items: category.items.filter((item) => item.isAvailable && !item.isCombo),
+      }))
+      .filter((category) => category.items.length > 0),
+    [hub.categories],
+  );
 
   return (
     <>
       <TakingOrders hub={hub} checked disabled={pause.busy} onChange={() => { pause.setError(''); setPausing(true); }}
-        action={<Button variant="link" onClick={() => onNavigate('unavailable')}>Availability</Button>} />
+        action={<>
+          <Button variant="secondary" onClick={() => setTakeOrder(true)}>Take order</Button>
+          <Button variant="link" onClick={() => onNavigate('unavailable')}>Availability</Button>
+        </>} />
       {error && orders && <Alert variant="error">{error}</Alert>}
       {!detail && failure}
       {!orders ? (
@@ -241,12 +264,17 @@ export function QuickCommerceOrdersPanel({ hub, refresh, onNavigate }: Props) {
           <div className="flex flex-col gap-4 md:gap-5">
             <div className="flex items-center gap-3 text-muted" aria-live="polite"><Pill status={detail.status} />Placed {ago(detail.createdAt).replace('Just', 'just')}</div>
             {!cancelling && failure}
-            {detail.guestMobile && (
+            {(detail.guestName || detail.guestMobile) && (
               <div className={cn(card, 'flex items-center gap-3 px-4 py-3')}>
                 <span aria-hidden className="grid size-10 shrink-0 place-items-center rounded-full bg-blue-50 text-brand-dark"><User size={18} /></span>
-                <div className="min-w-0 flex-1"><p className="font-semibold">Guest</p><p className="text-[13px]/[19px] text-muted">{detail.guestMobile}</p></div>
-                <a href={`tel:${detail.guestMobile.replace(/[^\d+]/g, '')}`} aria-label={`Call ${detail.guestMobile}`} title="Call guest"
-                  className="grid size-11 place-items-center rounded-lg text-brand hover:bg-blue-50 md:size-9"><Phone size={18} aria-hidden /></a>
+                <div className="min-w-0 flex-1">
+                  <p className="font-semibold">{detail.guestName || 'Guest'}</p>
+                  {detail.guestMobile && <p className="text-[13px]/[19px] text-muted">{detail.guestMobile}</p>}
+                </div>
+                {detail.guestMobile && (
+                  <a href={`tel:${detail.guestMobile.replace(/[^\d+]/g, '')}`} aria-label={`Call ${detail.guestMobile}`} title="Call guest"
+                    className="grid size-11 place-items-center rounded-lg text-brand hover:bg-blue-50 md:size-9"><Phone size={18} aria-hidden /></a>
+                )}
               </div>
             )}
             <div className={cn(card, 'divide-y divide-line tabular-nums')}>
@@ -256,7 +284,10 @@ export function QuickCommerceOrdersPanel({ hub, refresh, onNavigate }: Props) {
                     <div className="min-w-0 flex-1 [overflow-wrap:anywhere]">
                       <p className="font-semibold">{line.name}</p>
                       {line.comboDetail && <p className="text-[13px]/[19px] text-muted">{line.comboDetail}</p>}
-                      <p className="text-[13px]/[19px] text-muted">{line.variantLabel && `${line.variantLabel}, `}{line.qty} × {formatInr(line.priceInr)}</p>
+                      <p className="text-[13px]/[19px] text-muted">
+                        {[line.variantLabel, formatOrderExtras(line)].filter(Boolean).join(', ')}
+                        {(line.variantLabel || line.extras?.length) ? ' · ' : ''}{line.qty} × {formatInr(line.priceInr)}
+                      </p>
                     </div>
                     <span className="font-semibold">{formatInr(line.priceInr * line.qty)}</span>
                   </li>
@@ -279,6 +310,17 @@ export function QuickCommerceOrdersPanel({ hub, refresh, onNavigate }: Props) {
             This will cancel the {formatInr(detail.totalInr)} order placed on {formatWhen(detail.createdAt)}. This cannot be undone.
             {failure && <div className="mt-3">{failure}</div>}
           </ConfirmDialog>
+        </CatalogDialog>
+      )}
+      {takeOrder && (
+        <CatalogDialog title="Take order" description="Same menu as guests — add items and place a walk-in order." busy={false}
+          onClose={() => setTakeOrder(false)}>
+          <div className="mx-auto max-w-sm overflow-hidden rounded-xl border border-line bg-paper">
+            <MenuGuestPreview compact locationName={hub.locationName} copy={hub.copy} slug={hub.slug}
+              categories={takeOrderCategories} priceVariantScope={hub.priceVariantScope} menuCartEnabled
+              cartStorageVariant="merchant" catalogGuestLayout={hub.catalogGuestLayout ?? 'list'}
+              merchantTakeOrder={{ locationId, counterSale: true, onPlaced: () => { setTakeOrder(false); reload(); void refresh('Order placed'); } }} />
+          </div>
         </CatalogDialog>
       )}
       <ConfirmDialog open={pausing} danger={false} title="Stop taking orders?" confirmLabel="Stop taking orders" busy={pause.busy}

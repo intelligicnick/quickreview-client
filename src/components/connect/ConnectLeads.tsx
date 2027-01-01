@@ -28,7 +28,7 @@ export function ConnectLeads({ leads, loading, error, onRetry, shareAction }: {
 }) {
   return (
     <ResponsiveTable
-      label="Leads"
+      label="Contacts exchanged"
       loading={loading}
       error={error}
       onRetry={onRetry}
@@ -36,7 +36,7 @@ export function ConnectLeads({ leads, loading, error, onRetry, shareAction }: {
         <div className="md:[&>div]:py-[76px]">
           <EmptyState
             icon={<UserPlus />}
-            title="No leads yet"
+            title="No contacts exchanged yet"
             description="When a visitor taps Exchange on your card, their details show up here."
             action={
               <div className="flex flex-wrap justify-center gap-2">

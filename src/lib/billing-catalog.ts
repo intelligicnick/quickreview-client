@@ -29,7 +29,7 @@ export const BILLING_PRODUCTS: {
 export const PRODUCT_FEATURES: Record<ProductKey, string[]> = {
   quickReview: ['Review page and QR code', 'AI review drafts', 'Private feedback inbox'],
   quickMenu: ['Digital menu or catalogue', 'Guest orders', 'Quick Revisit rewards'],
-  quickConnect: ['Digital business card', 'Leads from people who share details'],
+  quickConnect: ['Digital business card', 'Contacts exchanged when visitors share details'],
   quickDesign: ['Posters for offers and festivals'],
   quickScan: ['Scan business cards with your camera', 'Save contacts to CRM'],
   quickCrm: ['Customers and follow-ups', 'Quotations and invoices', 'Sales and payments'],

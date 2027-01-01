@@ -1,9 +1,9 @@
 import { cn } from '../../lib/cn';
 import type { CatalogGuestLayout } from '../../lib/catalog-guest-layout';
-import { loadMenuCart } from '../../lib/menu-guest-cart';
+import { loadMenuCart, menuCartStorageKey } from '../../lib/menu-guest-cart';
 import type { MenuCombo } from '../../lib/menu-combos';
 import { formatInr } from '../../lib/menu-pricing';
-import { CartStepper, setCartQty, type CartContext } from './MenuAddToCart';
+import { CartStepper, resolveCartStorageKey, setCartQty, type CartContext } from './MenuAddToCart';
 import { guestText } from './MenuCatalogItem';
 import { MenuComboCombinedImage } from './MenuComboCombinedImage';
 
@@ -14,9 +14,9 @@ export function MenuGuestComboCard({ combo, layout, cart, compact }: { combo: Me
   const first = combo.lines[0];
   const action = cart && combo.isAvailable && first && (
     <CartStepper name={combo.name} compact={compact} wide={layout === 'tile'}
-      qty={loadMenuCart(cart.slug).find((row) => row.key === key)?.qty ?? 0}
+      qty={loadMenuCart(cart.storageKey ?? menuCartStorageKey(cart.slug)).find((row) => row.key === key)?.qty ?? 0}
       onChange={(qty) => {
-        setCartQty(cart.slug, { key, comboId: combo.id, comboDetail: names.join(' + '), itemId: first.itemId, variantId: null, variantLabel: null, name: combo.name, priceInr: combo.comboPriceInr }, qty);
+        setCartQty(resolveCartStorageKey(cart), { key, comboId: combo.id, comboDetail: names.join(' + '), itemId: first.itemId, variantId: null, variantLabel: null, name: combo.name, priceInr: combo.comboPriceInr }, qty);
         cart.onChange();
       }} />
   );

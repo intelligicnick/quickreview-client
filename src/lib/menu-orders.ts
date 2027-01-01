@@ -3,6 +3,8 @@ import type { MenuCartLine } from './menu-guest-cart';
 
 export type MenuOrderStatus = 'new' | 'accepted' | 'ready' | 'completed' | 'cancelled';
 
+export type MenuOrderLineExtra = { id: string; name: string; priceInr: number };
+
 export type MenuOrderLine = {
   itemId: string;
   variantId: string | null;
@@ -12,6 +14,7 @@ export type MenuOrderLine = {
   qty: number;
   comboId?: string | null;
   comboDetail?: string | null;
+  extras?: MenuOrderLineExtra[];
 };
 
 export type MenuOrder = {
@@ -19,6 +22,7 @@ export type MenuOrder = {
   locationId: string;
   status: MenuOrderStatus;
   guestMobile: string | null;
+  guestName?: string | null;
   note: string | null;
   totalInr: number;
   lines: MenuOrderLine[];
@@ -52,6 +56,7 @@ export function cartLinesToOrderPayload(lines: MenuCartLine[]) {
     qty: line.qty,
     comboId: line.comboId ?? null,
     comboDetail: line.comboDetail ?? null,
+    extraIds: line.selectedExtras?.map((row) => row.id) ?? [],
   }));
 }
 
@@ -75,6 +80,28 @@ export async function submitPublicMenuOrder(
       guestMobile: input.guestMobile,
       tableToken: input.tableToken,
       guestSessionKey: input.guestSessionKey,
+      idempotencyKey: input.idempotencyKey,
+    },
+  });
+}
+
+export async function submitMerchantMenuOrder(
+  locationId: string,
+  input: {
+    lines: MenuCartLine[];
+    note?: string;
+    guestMobile?: string;
+    guestName?: string;
+    idempotencyKey?: string;
+  },
+): Promise<MenuOrder> {
+  return api<MenuOrder>(`/api/locations/${locationId}/quickmenu/orders`, {
+    method: 'POST',
+    body: {
+      lines: cartLinesToOrderPayload(input.lines),
+      note: input.note,
+      guestMobile: input.guestMobile,
+      guestName: input.guestName,
       idempotencyKey: input.idempotencyKey,
     },
   });

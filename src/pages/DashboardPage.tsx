@@ -22,7 +22,7 @@ import {
   ShoppingBag,
   Users,
 } from 'lucide-react';
-import { deriveProductPlanStatus } from '../lib/product-access';
+import { deriveProductPlanStatus, isProductAccessLive } from '../lib/product-access';
 import { LocationSwitcher } from '../components/LocationSwitcher';
 import { fetchCrmState, loadLocalFallback } from '../lib/crm/server-sync';
 import { telHref, whatsAppHref } from '../lib/crm/whatsapp';
@@ -124,13 +124,13 @@ function LocationDashboard() {
       { key: 'design', name: 'QuickDesign', access: billing.quickDesign },
       { key: 'scan', name: 'QuickScan', access: billing.quickScan },
     ];
-    const inactive: string[] = [];
     for (const p of products) {
       const plan = deriveProductPlanStatus({
         unlocked: p.access.unlocked,
         status: p.access.status,
         endDate: p.access.endDate,
       });
+      if (plan === 'NONE') continue;
       if (plan === 'EXPIRED') {
         items.push({
           id: `exp-${p.key}`, tone: 'amber',
@@ -147,8 +147,6 @@ function LocationDashboard() {
           href: '/app/subscription',
           action: 'View billing',
         });
-      } else if (!p.access.unlocked && plan === 'NONE') {
-        inactive.push(p.name);
       }
     }
     if (review && !review.googleReviewUrl) {
@@ -197,11 +195,6 @@ function LocationDashboard() {
         });
       }
     }
-    if (inactive.length) items.push({
-      id: 'inactive', title: inactive.length === 1 ? `${inactive[0]} needs a plan` : `${inactive.length} apps don’t have a plan`,
-      detail: inactive.length === 1 ? 'Choose a plan to start using it.' : inactive.join(', '),
-      href: '/app/subscription', action: 'View plans',
-    });
     return items.slice(0, 3);
   }, [selected, billing, review, crm]);
 
@@ -212,35 +205,52 @@ function LocationDashboard() {
     const hasCard = Boolean(connect?.connectUnlocked);
     const hasQr =
       Boolean(review?.reviewUnlocked) || Boolean(menu?.menuUnlocked) || Boolean(connect?.connectUnlocked);
-    return [
-      { done: hasGoogle, label: 'Connect Google review URL', href: `/app/businesses/${selected.businessId}` },
-      { done: hasMenu, label: 'Activate QuickPick', href: '/app/quickcommerce' },
-      { done: hasCard, label: 'Activate QuickConnect', href: '/app/quickconnect' },
-      { done: hasQr, label: 'Activate a product for QR codes', href: '/app/qr' },
-    ];
-  }, [selected, snapshot, review, menu, connect]);
+    const steps: { done: boolean; label: string; href: string }[] = [];
+    if (billing && isProductAccessLive(billing.quickReview)) {
+      steps.push({ done: hasGoogle, label: 'Connect Google review URL', href: `/app/businesses/${selected.businessId}` });
+    }
+    if (billing && isProductAccessLive(billing.quickMenu)) {
+      steps.push({ done: hasMenu, label: 'Activate QuickPick', href: '/app/quickcommerce' });
+    }
+    if (billing && isProductAccessLive(billing.quickConnect)) {
+      steps.push({ done: hasCard, label: 'Activate QuickConnect', href: '/app/quickconnect' });
+    }
+    if (hasQr || (billing && [billing.quickReview, billing.quickMenu, billing.quickConnect].some(isProductAccessLive))) {
+      steps.push({ done: hasQr, label: 'Activate a product for QR codes', href: '/app/qr' });
+    }
+    return steps;
+  }, [selected, snapshot, review, menu, connect, billing]);
 
   const completedSteps = setupSteps.filter((step) => step.done).length;
   const showSetup = review && menu && connect && completedSteps < setupSteps.length;
 
   const productRows = useMemo(() => {
     if (!billing) return [];
-    const row = (title: string, icon: typeof Star, href: string, access: { unlocked: boolean; status: string }, detail: string) =>
-      ({ title, icon, href, unlocked: access.unlocked, status: access.status, detail });
+    const row = (
+      access: { unlocked: boolean; status: string; endDate: string | null },
+      title: string,
+      icon: typeof Star,
+      href: string,
+      detail: string,
+    ) => ({ title, icon, href, unlocked: access.unlocked, status: access.status, detail });
     const messages = review?.stats.privateFeedback ?? 0;
     const openQuotes = crm?.quotations.filter((q) => q.documentType === 'quotation' && ['draft', 'sent'].includes(q.status)).length ?? 0;
     return [
-      row('QuickReview', Star, '/app/quickreview', billing.quickReview,
-        !review ? 'Reviews & inbox' : messages ? count(messages, 'private message') : 'No private messages'),
-      row('QuickConnect', IdCard, '/app/quickconnect', billing.quickConnect,
-        !connect ? 'Digital business card' : connect.leadCount ? count(connect.leadCount, 'lead') : 'No leads yet'),
-      row('QuickDesign', Palette, '/app/quickdesign', billing.quickDesign, designs ?? 'Posters for WhatsApp & Instagram'),
-      row('QuickPick', ShoppingBag, '/app/quickcommerce', billing.quickMenu,
-        !menu ? 'Catalogue & Quick Revisit' : menu.itemCount ? count(menu.itemCount, 'menu item') : 'No menu items yet'),
-      row('CRM', Users, CRM_BASE, billing.quickCrm,
-        !crm ? 'Quotes, invoices & follow-ups' : crm.customers.length ? `${count(crm.customers.length, 'customer')}, ${count(openQuotes, 'open quote')}` : 'No customers yet'),
-      row('QuickScan', ScanLine, '/app/quickscan', billing.quickScan, 'Scan cards, save to CRM'),
-    ];
+      [billing.quickReview, 'QuickReview', Star, '/app/quickreview',
+        !review ? 'Reviews & inbox' : messages ? count(messages, 'private message') : 'No private messages'],
+      [billing.quickConnect, 'QuickConnect', IdCard, '/app/quickconnect',
+        !connect ? 'Digital business card' : connect.leadCount ? count(connect.leadCount, 'contact exchanged', 'contacts exchanged') : 'No contacts exchanged yet'],
+      [billing.quickDesign, 'QuickDesign', Palette, '/app/quickdesign', designs ?? 'Posters for WhatsApp & Instagram'],
+      [billing.quickMenu, 'QuickPick', ShoppingBag, '/app/quickcommerce',
+        !menu ? 'Catalogue & Quick Revisit' : menu.itemCount ? count(menu.itemCount, 'menu item') : 'No menu items yet'],
+      [billing.quickCrm, 'CRM', Users, CRM_BASE,
+        !crm ? 'Quotes, invoices & follow-ups' : crm.customers.length ? `${count(crm.customers.length, 'customer')}, ${count(openQuotes, 'open quote')}` : 'No customers yet'],
+      [billing.quickScan, 'QuickScan', ScanLine, '/app/quickscan', 'Scan cards, save to CRM'],
+    ]
+      .filter(([access]) => isProductAccessLive(access as { unlocked: boolean; status: string; endDate: string | null }))
+      .map(([access, title, icon, href, detail]) =>
+        row(access as { unlocked: boolean; status: string; endDate: string | null }, title as string, icon as typeof Star, href as string, detail as string),
+      );
   }, [billing, review, connect, menu, crm, designs]);
 
   const crmPending = Boolean(billing?.quickCrm.unlocked && !crm && !crmFailed);
@@ -289,12 +299,19 @@ function LocationDashboard() {
         </div>
       ) : null}
 
-      {selected && (
+      {selected && billing && (
         <section aria-label="Quick actions" className="grid grid-cols-4 gap-2 md:grid-cols-2 md:gap-3 xl:grid-cols-4">
-          <QuickAction to="/app/quickreview" icon={Share2} label="Share review link" short="Share review" primary />
-          <QuickAction to={`${CRM_BASE}/quotations/new`} icon={FilePlus} label="New quotation" short="New quote" />
-          <QuickAction to="/app/quickscan" icon={ScanLine} label="Scan card" />
-          <QuickAction to="/app/quickdesign" icon={Palette} label="Make poster" />
+          {isProductAccessLive(billing.quickReview) && (
+            <QuickAction to="/app/quickreview" icon={Share2} label="Share review link" short="Share review" primary />
+          )}
+          {isProductAccessLive(billing.quickMenu) && menu?.menuUnlocked && menu.publicPath && (
+            <QuickAction externalHref={menu.publicPath} icon={ShoppingBag} label="Customer menu" short="Customer menu" />
+          )}
+          {isProductAccessLive(billing.quickCrm) && (
+            <QuickAction to={`${CRM_BASE}/quotations/new`} icon={FilePlus} label="New quotation" short="New quote" />
+          )}
+          {isProductAccessLive(billing.quickScan) && <QuickAction to="/app/quickscan" icon={ScanLine} label="Scan card" />}
+          {isProductAccessLive(billing.quickDesign) && <QuickAction to="/app/quickdesign" icon={Palette} label="Make poster" />}
         </section>
       )}
 
@@ -411,14 +428,38 @@ function Responsive({ short, long }: { short: string; long: string }) {
   return <><span className="md:hidden">{short}</span><span className="hidden md:inline">{long}</span></>;
 }
 
-function QuickAction({ to, label, short, primary, icon: Icon }: { to: string; label: string; short?: string; primary?: boolean; icon: typeof Star }) {
-  return (
-    <Link
-      to={to}
-      className={`flex min-h-19 flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-0.5 py-1.5 text-center text-xs/4 font-semibold md:min-h-12 md:flex-row md:justify-start md:gap-2.5 md:px-4 md:text-sm ${primary ? 'md:border-brand md:bg-brand md:text-white md:hover:bg-brand-dark' : 'hover:border-(--color-control-border) hover:text-brand-dark'}`}
-    >
+function QuickAction({
+  to,
+  externalHref,
+  label,
+  short,
+  primary,
+  icon: Icon,
+}: {
+  to?: string;
+  externalHref?: string;
+  label: string;
+  short?: string;
+  primary?: boolean;
+  icon: typeof Star;
+}) {
+  const className = `flex min-h-19 flex-col items-center justify-center gap-1.5 rounded-xl border border-line bg-white px-0.5 py-1.5 text-center text-xs/4 font-semibold md:min-h-12 md:flex-row md:justify-start md:gap-2.5 md:px-4 md:text-sm ${primary ? 'md:border-brand md:bg-brand md:text-white md:hover:bg-brand-dark' : 'hover:border-(--color-control-border) hover:text-brand-dark'}`;
+  const body = (
+    <>
       <Icon size={22} className={`text-brand md:size-[18px] ${primary ? 'md:text-white' : ''}`} aria-hidden />
       {short ? <Responsive short={short} long={label} /> : label}
+    </>
+  );
+  if (externalHref) {
+    return (
+      <a href={externalHref} target="_blank" rel="noreferrer" className={className}>
+        {body}
+      </a>
+    );
+  }
+  return (
+    <Link to={to ?? '/app'} className={className}>
+      {body}
     </Link>
   );
 }

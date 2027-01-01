@@ -8,6 +8,10 @@ import { Alert, Button, Dialog, ListRow, Panel, ResponsiveTable, StatusPill, use
 import { downloadQrPng } from '../ui/QRCard';
 import { caption, cardClass, textLink, type ReviewSummary } from './review-data';
 
+/** Non-scannable placeholder — real URL is never encoded while locked. */
+const LOCKED_QR_VALUE = 'https://quickreview.invalid/plan-required';
+const lockedBlur = 'pointer-events-none select-none blur-[6px]';
+
 export function useCopyLink(url: string) {
   const [state, setState] = useState<'idle' | 'copied' | 'failed'>('idle');
   useEffect(() => {
@@ -70,6 +74,11 @@ export function ReviewShare({
   shares,
   onPreview,
   onInbox,
+  locked = false,
+  lockReason,
+  unlockTo = '/app/subscription',
+  unlockLabel,
+  unlockMessage,
 }: {
   summary: ReviewSummary;
   location: LocationOption;
@@ -77,29 +86,43 @@ export function ReviewShare({
   shares: WhatsappShareContrib[];
   onPreview: () => void;
   onInbox: () => void;
+  locked?: boolean;
+  lockReason?: 'expired' | 'inactive';
+  unlockTo?: string;
+  unlockLabel?: string;
+  unlockMessage?: string;
 }) {
   const mobile = useIsMobile();
   const qr = useRef<HTMLDivElement>(null);
   const [details, setDetails] = useState(false);
   const { copied, copy, feedback } = useCopyLink(summary.publicUrl);
-  const displayUrl = summary.publicUrl.replace(/^https?:\/\//, '');
-  const download = () => downloadQrPng(qr.current, 'review-qr');
+  const displayUrl = (locked ? summary.publicUrl.replace(/\/r\/[^/?#]+/, '/r/••••••••') : summary.publicUrl).replace(/^https?:\/\//, '');
+  const download = () => { if (!locked) downloadQrPng(qr.current, 'review-qr'); };
   const status = summary.googleReviewUrl
     ? <StatusPill variant="connected" dot={!mobile} />
     : <StatusPill variant="pending" label="Not connected" />;
+  const expired = lockReason === 'expired';
+  const unlock = locked && (
+    <div className="flex flex-col items-center gap-2 text-center">
+      <p className="text-[13px]/[19px] text-body">
+        {unlockMessage ?? (expired ? 'Your plan has expired. Renew it to unlock your QR code and link.' : 'Select a plan to unlock your QR code and link.')}
+      </p>
+      <Link to={unlockTo} className="ui-btn ui-btn-primary">{unlockLabel ?? (expired ? 'Renew plan' : 'View plans')}</Link>
+    </div>
+  );
 
   const qrCode = (
-    <div ref={qr} className="shrink-0 self-center [&>div]:p-3.5">
-      <QrCodePreview value={summary.publicUrl} size={mobile ? 180 : 188} label="Review QR code" appearance={appearance} />
+    <div ref={qr} className={`shrink-0 self-center [&>div]:p-3.5 ${locked ? lockedBlur : ''}`} aria-hidden={locked || undefined}>
+      <QrCodePreview value={locked ? LOCKED_QR_VALUE : summary.publicUrl} size={mobile ? 180 : 188} label={locked ? 'Locked QR preview' : 'Review QR code'} appearance={appearance} />
     </div>
   );
   const large = mobile ? '' : 'min-h-11! px-4! text-[15px]!';
-  const whatsapp = (
+  const whatsapp = !locked && (
     <a href={`https://wa.me/?text=${encodeURIComponent(summary.publicUrl)}`} target="_blank" rel="noreferrer" className={`ui-btn ui-btn-primary ${mobile ? 'min-h-12!' : large}`}>
       <MessageCircle aria-hidden size={18} /> Share on WhatsApp
     </a>
   );
-  const copyButton = (
+  const copyButton = !locked && (
     <Button variant="secondary" className={mobile ? 'flex-1' : `${large} [&>svg]:size-[18px]!`} onClick={() => void copy()}>
       {copied ? <Check aria-hidden /> : <Copy aria-hidden />}
       {copied ? 'Copied' : 'Copy link'}
@@ -113,24 +136,28 @@ export function ReviewShare({
           {qrCode}
           <div className="text-center">
             <h2 className="text-lg/[26px] font-semibold">Share your review link</h2>
-            <p className="text-sm/5 text-muted">{displayUrl}</p>
+            <p className={`text-sm/5 text-muted ${locked ? lockedBlur : ''}`} aria-hidden={locked || undefined}>{displayUrl}</p>
           </div>
-          {whatsapp}
-          <div className="flex gap-2">
-            {copyButton}
-            <Button variant="secondary" className="flex-1" onClick={onPreview}><Eye aria-hidden /> Preview</Button>
-          </div>
-          {feedback}
+          {locked ? unlock : (
+            <>
+              {whatsapp}
+              <div className="flex gap-2">
+                {copyButton}
+                <Button variant="secondary" className="flex-1" onClick={onPreview}><Eye aria-hidden /> Preview</Button>
+              </div>
+              {feedback}
+            </>
+          )}
         </section>
         <div className="[&_li+li]:border-t [&_li+li]:border-line">
           <ResponsiveTable
             label="More options"
             mobileRows={
               <>
-                {shares.map((share) => (
+                {!locked && shares.map((share) => (
                   <ListRow key={share.href} leading={<IconTile neutral><MessageCircle /></IconTile>} title={share.label} onClick={() => window.open(share.href, '_blank', 'noopener,noreferrer')} />
                 ))}
-                <ListRow leading={<IconTile neutral><Download /></IconTile>} title="Download PNG" onClick={download} />
+                {!locked && <ListRow leading={<IconTile neutral><Download /></IconTile>} title="Download PNG" onClick={download} />}
                 <ListRow leading={<IconTile neutral><Printer /></IconTile>} title="Print standee" to="/app/marketplace" />
                 <ListRow leading={<IconTile neutral><MapPin /></IconTile>} title="Google review link" subtitle={location.businessName} trailing={status} onClick={() => setDetails(true)} />
                 <ListRow leading={<IconTile neutral><QrCode /></IconTile>} title="All QR codes" to="/app/qr" />
@@ -157,16 +184,20 @@ export function ReviewShare({
               <h2 className="text-lg/[26px] font-semibold">Share your review link</h2>
               <p className="text-muted">Send it on WhatsApp, or print the QR for tables, counters and bills.</p>
             </div>
-            <input readOnly aria-label="Review link" value={displayUrl} onFocus={(e) => e.target.select()} className="field h-11 text-base! text-ellipsis" />
-            <div className="flex flex-wrap items-center gap-2">{whatsapp}{copyButton}</div>
-            {feedback}
+            <input readOnly aria-label={locked ? 'Review link locked' : 'Review link'} value={displayUrl} onFocus={(e) => { if (!locked) e.target.select(); }} tabIndex={locked ? -1 : undefined} className={`field h-11 text-base! text-ellipsis ${locked ? lockedBlur : ''}`} />
+            {locked ? unlock : (
+              <>
+                <div className="flex flex-wrap items-center gap-2">{whatsapp}{copyButton}</div>
+                {feedback}
+              </>
+            )}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-1 border-t border-line pt-4">
-          <Button variant="ghost" onClick={download}><Download aria-hidden /> Download PNG</Button>
+          {!locked && <Button variant="ghost" onClick={download}><Download aria-hidden /> Download PNG</Button>}
           <Link to="/app/marketplace" className={GHOST_LINK}><Printer aria-hidden size={16} /> Print standee</Link>
-          <a href={summary.publicPath} target="_blank" rel="noreferrer" className={GHOST_LINK}><ExternalLink aria-hidden size={16} /> Open guest page</a>
-          {shares.map((share) => (
+          {!locked && <a href={summary.publicPath} target="_blank" rel="noreferrer" className={GHOST_LINK}><ExternalLink aria-hidden size={16} /> Open guest page</a>}
+          {!locked && shares.map((share) => (
             <a key={share.href} href={share.href} target="_blank" rel="noreferrer" className={GHOST_LINK}><MessageCircle aria-hidden size={16} /> {share.label}</a>
           ))}
           <Link to="/app/qr" className={`ml-auto ${textLink}`}>All QR codes</Link>

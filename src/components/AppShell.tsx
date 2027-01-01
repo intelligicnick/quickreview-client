@@ -32,6 +32,11 @@ import { useAuth } from '../lib/auth';
 import { initialsFromName } from '../lib/initials';
 import { useLocationContext } from '../lib/location-context';
 import { useLocationBillingSummary } from '../hooks/useLocationBillingSummary';
+import {
+  filterMerchantNavItems,
+  isMerchantPathVisible,
+  isMerchantProductLive,
+} from '../lib/merchant-product-visibility';
 
 type NavItem = {
   to: string;
@@ -90,6 +95,7 @@ const mobileTabs = [
 export function MorePage() {
   const { user } = useAuth();
   const { selected } = useLocationContext();
+  const { products, billingReady } = useLocationBillingSummary(selected?.id ?? null);
   const { active } = useRestaurantSuite(selected?.id ?? null);
   const [designs, setDesigns] = useState<string | null>(null);
   useEffect(() => {
@@ -98,12 +104,27 @@ export function MorePage() {
     if (selected?.id) void loadDesignsLeft(selected.id).then((text) => { if (!cancelled) setDesigns(text); });
     return () => { cancelled = true; };
   }, [selected?.id]);
+  const moreProducts = filterMerchantNavItems(
+    [
+      NAV_GROUPS[1]!.items[1]!,
+      NAV_GROUPS[1]!.items[2]!,
+      NAV_GROUPS[2]!.items[2]!,
+    ],
+    products,
+    billingReady,
+  );
+  const revisit =
+    isMerchantProductLive(products, 'quickMenu') && billingReady
+      ? [{ to: '/app/quickcommerce/revisit', label: 'Quick Revisit', icon: Repeat } as NavItem]
+      : [];
+  const tools = filterMerchantNavItems(NAV_GROUPS[3]!.items, products, billingReady);
+  const management = NAV_GROUPS[4]!.items;
   const groups: NavItem[][] = [
-    [NAV_GROUPS[1]!.items[1]!, NAV_GROUPS[1]!.items[2]!, NAV_GROUPS[2]!.items[2]!],
-    [{ to: '/app/quickcommerce/revisit', label: 'Quick Revisit', icon: Repeat }, ...NAV_GROUPS[3]!.items],
-    ...(active ? [restaurantLinks] : []),
-    NAV_GROUPS[4]!.items,
-  ];
+    ...(moreProducts.length ? [moreProducts] : []),
+    ...(revisit.length || tools.length ? [[...revisit, ...tools]] : []),
+    ...(active && isMerchantProductLive(products, 'quickMenu') && billingReady ? [restaurantLinks] : []),
+    management,
+  ].filter((group) => group.length > 0);
   const hints: Record<string, string> = {
     QuickConnect: 'Business card', QuickDesign: designs ?? 'Make a poster', QuickScan: 'Scan cards, save to CRM',
     'Quick Revisit': 'Visit rewards for returning guests',
@@ -159,17 +180,23 @@ function navActive(pathname: string, item: NavItem, isActive: boolean) {
 export function AppShell() {
   const location = useLocation();
   const { selected, loadFailed, refresh } = useLocationContext();
-  const { expiredCount, expiredLabel } = useLocationBillingSummary(selected?.id ?? null);
+  const { expiredCount, expiredLabel, products, billingReady } = useLocationBillingSummary(selected?.id ?? null);
   const { active: restaurantSuiteActive } = useRestaurantSuite(selected?.id ?? null);
   const [compact, setCompact] = useState(false);
   const [inboxCount, setInboxCount] = useState(0);
   const home = location.pathname === '/app' || location.pathname === '/app/';
   const more = location.pathname === '/app/more';
-  const activeTab = home ? '/app' : mobileTabs.slice(1, 4).find(({ to }) =>
+  const visibleMobileTabs = useMemo(
+    () => mobileTabs.filter((tab) => tab.to === '/app' || tab.to === '/app/more' || isMerchantPathVisible(tab.to, products, billingReady)),
+    [products, billingReady],
+  );
+  const activeTab = home ? '/app' : visibleMobileTabs.slice(1, -1).find(({ to }) =>
     location.pathname === to || (to === CRM_BASE && location.pathname.startsWith(`${to}/`)))?.to ?? '/app/more';
 
+  const reviewLive = billingReady && isMerchantProductLive(products, 'quickReview');
+
   useEffect(() => {
-    if (!selected?.id) {
+    if (!selected?.id || !reviewLive) {
       setInboxCount(0);
       return;
     }
@@ -193,26 +220,30 @@ export function AppShell() {
       cancelled = true;
       window.removeEventListener(INBOX_READ_EVENT, count);
     };
-  }, [selected?.id]);
+  }, [selected?.id, reviewLive]);
 
   const messageCount = inboxCount === 50 ? '50+' : String(inboxCount);
   const navGroups = useMemo(() => {
     const base = NAV_GROUPS.map((group) => ({
       ...group,
-      items: group.items.map((item) =>
-        item.to === '/app/quickreview' && inboxCount > 0
-          ? { ...item, badge: messageCount }
-          : item,
+      items: filterMerchantNavItems(
+        group.items.map((item) =>
+          item.to === '/app/quickreview' && inboxCount > 0
+            ? { ...item, badge: messageCount }
+            : item,
+        ),
+        products,
+        billingReady,
       ),
-    }));
-    if (!restaurantSuiteActive) return base;
+    })).filter((group) => group.items.length > 0);
+    if (!restaurantSuiteActive || !isMerchantProductLive(products, 'quickMenu') || !billingReady) return base;
     const restaurantGroup = { title: 'Restaurant', items: restaurantLinks };
     const idx = base.findIndex((g) => g.title === 'Sales and customers');
     if (idx < 0) return [...base, restaurantGroup];
     return [...base.slice(0, idx + 1), restaurantGroup, ...base.slice(idx + 1)];
-  }, [inboxCount, messageCount, restaurantSuiteActive]);
+  }, [inboxCount, messageCount, restaurantSuiteActive, products, billingReady]);
 
-  const inboxLink = (
+  const inboxLink = reviewLive ? (
     <Link
       to="/app/quickreview?tab=inbox"
       aria-label={inboxCount ? `Review inbox, ${messageCount} unread ${inboxCount === 1 ? 'message' : 'messages'}` : 'Review inbox'}
@@ -221,7 +252,7 @@ export function AppShell() {
       <Bell size={20} className="md:size-4" aria-hidden />
       {inboxCount > 0 && <span className="absolute top-2.5 right-2.5 size-2.5 rounded-full border-2 border-white bg-(--color-error) md:top-1.5 md:right-1.5" />}
     </Link>
-  );
+  ) : null;
 
   return (
     <div className="merchant-shell min-h-dvh bg-ground md:grid md:grid-cols-[auto_minmax(0,1fr)] md:content-start">
@@ -306,7 +337,7 @@ export function AppShell() {
         </main>
       </div>
       <nav className="merchant-tabs fixed inset-x-0 bottom-0 z-30 flex border-t border-line bg-white md:hidden" aria-label="Main navigation">
-        {mobileTabs.map(({ to, label, icon: Icon }) => (
+        {visibleMobileTabs.map(({ to, label, icon: Icon }) => (
           <Link key={to} to={to} aria-current={activeTab === to ? 'page' : undefined}
             className="flex h-13 min-w-0 flex-1 flex-col items-center justify-center gap-0.5 text-[11px] leading-3.5 font-semibold text-muted">
             <Icon size={22} aria-hidden />{label}

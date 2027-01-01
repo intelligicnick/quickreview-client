@@ -1,7 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ChartColumn, Check, Copy, Download, Inbox, Lock, MapPin, QrCode, Sparkles } from 'lucide-react';
-import { LockedQrGate } from '../components/LockedQrGate';
 import { PageHeader } from '../components/PageHeader';
 import { QrCodePreview } from '../components/QrCodePreview';
 import { ReviewAnalytics } from '../components/review/ReviewAnalytics';
@@ -59,12 +58,56 @@ function Frame({ live, actions, children }: { live?: boolean; actions?: ReactNod
 
 const loading = <div className={cardClass}><LoadingState label="Loading QuickReview" rows={4} /></div>;
 
+const PLACEHOLDER_LOCATION: LocationOption = {
+  id: '',
+  name: 'Your shop',
+  businessId: '',
+  businessName: 'Your shop',
+  status: 'ACTIVE',
+};
+
+const PLACEHOLDER_SUMMARY: ReviewSummary = {
+  reviewCode: 'preview',
+  publicPath: '/r/preview',
+  publicUrl: '/r/preview',
+  googlePlaceId: null,
+  googleReviewUrl: null,
+  reviewAccess: { unlocked: false, status: 'NONE' },
+  aiKeywords: [],
+  aiReviewQuestions: [],
+  guestReviewQuestions: [],
+  stats: { pageViews: 0, stars: 0, privateFeedback: 0, googleOpens: 0 },
+};
+
 export function QuickReviewPage() {
   const { selected, loading: locating } = useLocationContext();
+  const mobile = useIsMobile();
+  const { tab } = useTab();
   if (selected) return <Loader key={selected.id} location={selected} />;
+  const lockedShare = (
+    <ReviewShare
+      summary={PLACEHOLDER_SUMMARY}
+      location={PLACEHOLDER_LOCATION}
+      appearance={null}
+      shares={[]}
+      locked
+      lockReason="inactive"
+      unlockTo="/app"
+      unlockLabel="Add your first location"
+      unlockMessage="Import your shop from Google to unlock your QR code and link."
+      onPreview={() => undefined}
+      onInbox={() => undefined}
+    />
+  );
   return (
     <Frame>
-      {locating ? loading : (
+      {locating ? loading : tab === 'qr' ? (
+        mobile ? lockedShare : (
+          <div className="[&>div>div:first-child]:flex-[2.4_1_560px]">
+            <SplitLayout aside={<ReviewGuestPreview locationName={PLACEHOLDER_LOCATION.name} locked />}>{lockedShare}</SplitLayout>
+          </div>
+        )
+      ) : (
         <EmptyState
           icon={<MapPin />}
           title="Pick a location first"
@@ -163,7 +206,16 @@ function Hub({ location, summary }: { location: LocationOption; summary: ReviewS
     return (
       <Frame>
         {tab === 'qr' ? withPreview(
-          <LockedQrGate reason={summary.reviewAccess && productAccessGateReason(summary.reviewAccess) === 'expired' ? 'expired' : 'inactive'} />,
+          <ReviewShare
+            summary={summary}
+            location={location}
+            appearance={appearance}
+            shares={[]}
+            locked
+            lockReason={summary.reviewAccess && productAccessGateReason(summary.reviewAccess) === 'expired' ? 'expired' : 'inactive'}
+            onPreview={() => undefined}
+            onInbox={() => undefined}
+          />,
           <ReviewGuestPreview locationName={location.name} locked />,
         ) : (
           <EmptyState

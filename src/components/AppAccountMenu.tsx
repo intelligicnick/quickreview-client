@@ -1,7 +1,7 @@
 import { ChevronDown, CreditCard, LogOut, Settings } from 'lucide-react';
 import { useEffect, useId, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { useAuth } from '../lib/auth';
+import { postSignOutPath, useAuth } from '../lib/auth';
 import { initialsFromName } from '../lib/initials';
 import { useLocationContext } from '../lib/location-context';
 
@@ -49,7 +49,7 @@ export function AppAccountMenu({ compact = false }: { compact?: boolean }) {
 
   async function logout() {
     await signOut();
-    navigate('/', { replace: true });
+    navigate(postSignOutPath(), { replace: true });
   }
 
   if (!user) return null;

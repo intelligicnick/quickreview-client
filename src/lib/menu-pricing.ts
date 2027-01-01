@@ -4,6 +4,8 @@ export type PriceVariant = { id: string; name: string; sortOrder: number };
 
 export type VariantPrice = { variantId: string; priceInr: number };
 
+export type MenuItemExtra = { id: string; name: string; priceInr: number };
+
 export type PricedMenuItem = {
   priceInr: number | null;
   isMultiPriced?: boolean;
@@ -11,6 +13,7 @@ export type PricedMenuItem = {
   maxPriceInr?: number | null;
   variantPrices?: VariantPrice[];
   priceVariants?: PriceVariant[];
+  extras?: MenuItemExtra[];
 };
 
 export function formatInr(amount: number): string {
@@ -147,6 +150,22 @@ export function variantPricesFromDraft(
 }
 
 export type ProductOptionDraft = { id?: string; name: string; price: string };
+export type ItemExtraDraft = { id?: string; name: string; price: string };
+
+export function itemExtrasFromDraft(
+  extras: ItemExtraDraft[],
+): { id?: string; name: string; priceInr: number }[] | null {
+  const rows = extras.filter((row) => row.name.trim());
+  if (!rows.length) return [];
+  const out: { id?: string; name: string; priceInr: number }[] = [];
+  for (const row of rows) {
+    const raw = row.price.trim();
+    const priceInr = parsePriceInput(raw === '' ? '0' : raw);
+    if (priceInr === null) return null;
+    out.push({ id: row.id, name: row.name.trim(), priceInr });
+  }
+  return out;
+}
 
 export function itemPriceOptionsFromDraft(
   options: ProductOptionDraft[],

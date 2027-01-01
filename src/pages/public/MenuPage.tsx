@@ -15,6 +15,8 @@ import { normalizeMobile } from '../../lib/normalize-mobile';
 import { revisitGuestWallet, type RevisitCheckInResult } from '../../lib/revisit-check-in';
 import { clearStoreGuestSession, readStoreGuestSession, type StoreGuestSession } from '../../lib/store-guest-session';
 import { fetchPublicTableContext } from '../../lib/restaurant/api';
+import { applyCustomerMenuManifest } from '../../lib/pwa';
+import { CustomerMenuInstallHint } from '../../components/PwaInstallBanner';
 
 type PublicMenu = {
   quickRevisitPath?: string | null;
@@ -145,6 +147,11 @@ export function MenuPage() {
   const categories = useMemo(() => (menu ? categoriesWithGuestVisibleItems(menu.categories) : []), [menu]);
   const unavailable = useMemo(() => menu?.unavailableCategories ?? [], [menu]);
 
+  useEffect(() => {
+    if (!slug) return;
+    applyCustomerMenuManifest(slug.toLowerCase(), menu?.locationName);
+  }, [menu?.locationName, slug]);
+
   if (planBlock) return <GuestPlanBlocked reason={planBlock} detail={error} />;
   if (!menu && !error) return loading;
   if (!menu) {
@@ -176,6 +183,7 @@ export function MenuPage() {
         live={{
           tableToken, guestMobile: guestSession?.mobile,
           top: <>
+            <CustomerMenuInstallHint />
             {tableToken && !tableLabel && (
               <Alert variant="warning" className="mb-3">{context ? 'Couldn’t verify this table. Scan its current QR code or ask a staff member.' : 'Checking your table…'}</Alert>
             )}

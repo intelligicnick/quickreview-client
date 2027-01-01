@@ -54,6 +54,19 @@ export function migrateState(state: CrmState): void {
       }
     }
   }
+  retargetConvertedQuoteFollowUps(state);
+}
+
+function retargetConvertedQuoteFollowUps(state: CrmState): void {
+  for (const quote of state.quotations) {
+    if (quote.documentType !== 'quotation' || quote.status !== 'accepted') continue;
+    const invoice = state.quotations.find((q) => q.documentType === 'invoice' && q.sourceQuotationId === quote.id);
+    if (!invoice) continue;
+    for (const fu of state.followUps) {
+      if (fu.completedAt || fu.customerId !== quote.customerId) continue;
+      fu.reason = fu.reason.replaceAll(`quotation ${quote.number}`, `invoice ${invoice.number}`);
+    }
+  }
 }
 
 function id(): string {
@@ -313,6 +326,7 @@ export function convertQuotationToInvoice(state: CrmState, quotationId: string):
     `From ${quote.number}`,
     invoice.total,
   );
+  retargetConvertedQuoteFollowUps(state);
   return invoice;
 }
 
