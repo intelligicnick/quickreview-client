@@ -1,16 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
-import { useMatch, useParams, useSearchParams } from 'react-router-dom';
+import { useParams, useSearchParams } from 'react-router-dom';
 import { api, ApiError } from '../../lib/api';
 import { GuestPlanBlocked, guestPlanBlockFromApiError, type GuestPlanBlockReason } from '../../components/GuestPlanBlocked';
 import { BrandMark } from '../../components/BrandMark';
+import { MenuGuestPoweredBy } from '../../components/menu/MenuGuestPoweredBy';
 import { Alert, ErrorState, LoadingState } from '../../components/ui';
 import { MenuGuestPreview, type GuestCategory } from '../../components/menu/MenuGuestPreview';
 import { MenuGuestRevisitCard } from '../../components/menu/MenuGuestRevisitCard';
-import { MenuStoreGuestGate } from '../../components/menu/MenuStoreGuestGate';
+import { MenuGuestVisitOverlay } from '../../components/menu/MenuGuestVisitOverlay';
 import { MenuGuestAssistance } from '../../components/menu/MenuGuestAssistance';
 import { categoriesWithGuestVisibleItems } from '../../lib/menu-pricing';
 import type { CatalogGuestLayout } from '../../lib/catalog-guest-layout';
 import type { MenuCombo } from '../../lib/menu-combos';
+import type { MenuHours } from '../../lib/location-hours';
 import { normalizeMobile } from '../../lib/normalize-mobile';
 import { revisitGuestWallet, type RevisitCheckInResult } from '../../lib/revisit-check-in';
 import { clearStoreGuestSession, readStoreGuestSession, type StoreGuestSession } from '../../lib/store-guest-session';
@@ -26,6 +28,7 @@ type PublicMenu = {
   locationName: string;
   address: string | null;
   phone: string | null;
+  hours?: MenuHours;
   copy: {
     pageTitle: string;
     showVegBadge: boolean;
@@ -49,7 +52,6 @@ export function MenuPage() {
   const { slug = '' } = useParams();
   const [searchParams] = useSearchParams();
   const tableToken = searchParams.get('t');
-  const isStoreHub = Boolean(useMatch({ path: '/go/:slug', end: true }));
   const [table, setTable] = useState<{ slug: string; token: string; label?: string; assistance?: boolean }>();
   const context = table?.slug === slug && table.token === tableToken ? table : undefined;
   const tableLabel = context?.label;
@@ -58,12 +60,8 @@ export function MenuPage() {
   const [planBlock, setPlanBlock] = useState<GuestPlanBlockReason | null>(null);
   const [guestSession, setGuestSession] = useState<StoreGuestSession | null>(null);
   const [revisitData, setRevisitData] = useState<RevisitCheckInResult | null>(null);
-  const [guestBootstrapping, setGuestBootstrapping] = useState(false);
+  const [visitOpen, setVisitOpen] = useState(false);
   const [attempt, setAttempt] = useState(0);
-
-  const needsGuestIdentify = Boolean(
-    menu && isStoreHub && (menu.revisitCode || menu.menuCartEnabled),
-  );
 
   useEffect(() => {
     if (!slug || !tableToken) {
@@ -106,46 +104,34 @@ export function MenuPage() {
   }, [slug, attempt]);
 
   useEffect(() => {
-    if (!menu || !needsGuestIdentify) {
-      setGuestBootstrapping(false);
-      return;
-    }
+    if (!menu?.revisitCode) return;
     let cancelled = false;
     void (async () => {
-      setGuestBootstrapping(true);
       const saved = readStoreGuestSession(slug);
-      if (!saved) {
-        if (!cancelled) setGuestBootstrapping(false);
-        return;
-      }
+      if (!saved) return;
       const normalized = normalizeMobile(saved.mobile);
       if (!normalized.ok) {
         clearStoreGuestSession(slug);
-        if (!cancelled) setGuestBootstrapping(false);
         return;
       }
-      if (menu.revisitCode) {
-        try {
-          const dashboard = await revisitGuestWallet(menu.revisitCode, saved.mobile);
-          if (!cancelled) {
-            setGuestSession(saved);
-            setRevisitData(dashboard);
-          }
-        } catch {
-          if (!cancelled) clearStoreGuestSession(slug);
+      try {
+        const dashboard = await revisitGuestWallet(menu.revisitCode!, saved.mobile);
+        if (!cancelled) {
+          setGuestSession(saved);
+          setRevisitData(dashboard);
         }
-      } else if (!cancelled) {
-        setGuestSession(saved);
+      } catch {
+        if (!cancelled) clearStoreGuestSession(slug);
       }
-      if (!cancelled) setGuestBootstrapping(false);
     })();
     return () => {
       cancelled = true;
     };
-  }, [menu, needsGuestIdentify, slug]);
+  }, [menu?.revisitCode, slug]);
 
   const categories = useMemo(() => (menu ? categoriesWithGuestVisibleItems(menu.categories) : []), [menu]);
   const unavailable = useMemo(() => menu?.unavailableCategories ?? [], [menu]);
+  const orderOpen = Boolean(menu?.hours?.openNow ?? true);
 
   useEffect(() => {
     if (!slug) return;
@@ -162,37 +148,47 @@ export function MenuPage() {
       </div>
     );
   }
-  if (needsGuestIdentify && guestBootstrapping) return loading;
-  if (needsGuestIdentify && !guestSession) {
-    return (
-      <MenuStoreGuestGate slug={slug} locationName={menu.locationName} revisitCode={menu.revisitCode ?? null}
-        customerNameMode={menu.revisitCustomerNameMode ?? null}
-        onUnlocked={(session, revisit) => { setGuestSession(session); setRevisitData(revisit); }} />
-    );
-  }
 
   return (
     <div className="merchant-theme min-h-dvh bg-white">
       <MenuGuestPreview
-        locationName={menu.locationName} address={menu.address} phone={menu.phone}
+        locationName={menu.locationName} address={menu.address} phone={menu.phone} hours={menu.hours}
         copy={{ ...menu.copy, unavailableItem: menu.copy.unavailableItemLabel }}
         categories={categories} unavailableCategories={unavailable} unavailableSectionLabel={menu.copy.unavailableSectionLabel}
         priceVariantScope={menu.priceVariantScope} featuredTabLabel={menu.copy.featuredTabLabel} comboTabLabel={menu.copy.comboTabLabel}
         combos={menu.combos} catalogBannerUrl={menu.catalogBannerUrl} catalogGuestLayout={menu.catalogGuestLayout ?? 'list'}
-        slug={slug} menuCartEnabled={Boolean(menu.menuCartEnabled && (!tableToken || tableLabel))}
+        slug={slug}
+        menuCartEnabled={Boolean(menu.menuCartEnabled && orderOpen && (!tableToken || tableLabel))}
         live={{
-          tableToken, guestMobile: guestSession?.mobile,
+          tableToken, tableLabel, guestMobile: guestSession?.mobile, guestName: guestSession?.name,
+          revisitData,
           top: <>
             <CustomerMenuInstallHint />
             {tableToken && !tableLabel && (
               <Alert variant="warning" className="mb-3">{context ? 'Couldn’t verify this table. Scan its current QR code or ask a staff member.' : 'Checking your table…'}</Alert>
             )}
             {tableLabel && <p className="mb-3 rounded-lg bg-paper px-3 py-2 text-center text-sm">Table <span className="font-semibold">{tableLabel}</span></p>}
-            {revisitData && menu.quickRevisitPath && <div className="mb-5"><MenuGuestRevisitCard revisitPath={menu.quickRevisitPath} data={revisitData} /></div>}
+            {menu.revisitCode && (
+              <div className="mt-2 mb-4">
+                <MenuGuestRevisitCard data={revisitData} onOpen={() => setVisitOpen(true)} />
+              </div>
+            )}
           </>,
-          footer: <footer className="flex justify-center pt-10"><BrandMark className="h-7! max-w-28!" /></footer>,
+          footer: <MenuGuestPoweredBy />,
         }} />
       {tableToken && tableLabel && context?.assistance ? <MenuGuestAssistance slug={slug} tableToken={tableToken} /> : null}
+      {visitOpen && menu.revisitCode && (
+        <MenuGuestVisitOverlay
+          slug={slug}
+          businessName={menu.locationName}
+          bannerImageUrl={menu.catalogBannerUrl}
+          revisitCode={menu.revisitCode}
+          customerNameMode={menu.revisitCustomerNameMode ?? 'optional'}
+          initialResult={revisitData}
+          onClose={() => setVisitOpen(false)}
+          onSession={(session, revisit) => { setGuestSession(session); setRevisitData(revisit); }}
+        />
+      )}
     </div>
   );
 }

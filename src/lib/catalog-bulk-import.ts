@@ -1,6 +1,8 @@
 import * as XLSX from 'xlsx';
 import { parsePriceInput } from './menu-pricing';
 
+export type BulkImportItemExtra = { name: string; priceInr: number };
+
 export type BulkImportRow = {
   category: string;
   name: string;
@@ -11,6 +13,7 @@ export type BulkImportRow = {
   isNonVeg: boolean;
   isFeatured: boolean;
   imageUrl?: string;
+  itemExtras?: BulkImportItemExtra[];
 };
 
 export type BulkImportResult = {
@@ -27,7 +30,7 @@ export type BulkImportSampleOptions = {
   sizes?: string[];
 };
 
-const HEADER_ALIASES: Record<string, keyof BulkImportRow | 'type' | 'skip'> = {
+const HEADER_ALIASES: Record<string, keyof BulkImportRow | 'type' | 'skip' | 'itemExtras'> = {
   category: 'category',
   categories: 'category',
   item_name: 'name',
@@ -62,6 +65,10 @@ const HEADER_ALIASES: Record<string, keyof BulkImportRow | 'type' | 'skip'> = {
   image: 'imageUrl',
   photo_url: 'imageUrl',
   photo: 'imageUrl',
+  customize_options: 'itemExtras',
+  customization_options: 'itemExtras',
+  item_extras: 'itemExtras',
+  extras: 'itemExtras',
 };
 
 function normHeader(cell: unknown): string {
@@ -95,6 +102,43 @@ function parseImageUrl(raw: unknown): string | undefined {
   return /^https?:\/\//i.test(v) ? v : undefined;
 }
 
+/** Semicolon-separated entries: `Extra ghee:30` or free `No onion`. */
+export function parseCustomizeOptionsCell(raw: unknown): BulkImportItemExtra[] | undefined {
+  const text = String(raw ?? '').trim();
+  if (!text) return undefined;
+  const out: BulkImportItemExtra[] = [];
+  for (const chunk of text.split(/[;\n]+/)) {
+    const part = chunk.trim();
+    if (!part) continue;
+    const colon = part.indexOf(':');
+    let name: string;
+    let priceInr = 0;
+    if (colon >= 0) {
+      name = part.slice(0, colon).trim();
+      const price = parsePriceInput(part.slice(colon + 1).trim());
+      priceInr = price ?? 0;
+    } else {
+      name = part;
+    }
+    if (!name) continue;
+    out.push({ name, priceInr });
+  }
+  return out.length ? out : undefined;
+}
+
+function uniqueNames(values: Array<string | number | undefined>) {
+  const seen = new Set<string>();
+  const out: string[] = [];
+  for (const raw of values) {
+    const name = String(raw ?? '').trim();
+    const key = name.toLowerCase();
+    if (!name || seen.has(key)) continue;
+    seen.add(key);
+    out.push(name);
+  }
+  return out;
+}
+
 export function bulkImportColumns({ showVegBadge, featured }: BulkImportSampleOptions): string[] {
   return [
     'category',
@@ -105,24 +149,29 @@ export function bulkImportColumns({ showVegBadge, featured }: BulkImportSampleOp
     'price_inr',
     'available',
     ...(featured ? ['featured'] : []),
+    'customize_options',
     'image_url',
   ];
 }
 
-function sampleRows({ showVegBadge, featured }: BulkImportSampleOptions): Record<string, string | number>[] {
+function sampleRows(opts: BulkImportSampleOptions): Record<string, string | number>[] {
+  const { showVegBadge, featured } = opts;
+  const sizes = uniqueNames(opts.sizes ?? []);
+  const singleVariant = sizes[0] ?? '';
   const type = (value: string): Record<string, string> => (showVegBadge ? { type: value } : {});
   const pin = (value: string): Record<string, string> => (featured ? { featured: value } : {});
+  const customize = (value: string): Record<string, string> => ({ customize_options: value });
   if (showVegBadge) {
     return [
-      { category: 'Starters', item_name: 'Paneer tikka', description: 'Char-grilled cottage cheese', ...type('veg'), variant_name: 'Half', price_inr: 180, available: 'yes', ...pin('no'), image_url: '' },
-      { category: 'Starters', item_name: 'Paneer tikka', description: 'Char-grilled cottage cheese', ...type('veg'), variant_name: 'Full', price_inr: 280, available: 'yes', ...pin('no'), image_url: '' },
-      { category: 'Mains', item_name: 'Butter chicken', description: 'Tomato gravy', ...type('non-veg'), variant_name: '', price_inr: 320, available: 'yes', ...pin('yes'), image_url: '' },
+      { category: 'Starters', item_name: 'Paneer tikka', description: 'Char-grilled cottage cheese', ...type('veg'), variant_name: 'Half', price_inr: 180, available: 'yes', ...pin('no'), ...customize('Extra butter:20; Less spicy'), image_url: '' },
+      { category: 'Starters', item_name: 'Paneer tikka', description: 'Char-grilled cottage cheese', ...type('veg'), variant_name: 'Full', price_inr: 280, available: 'yes', ...pin('no'), customize_options: '', image_url: '' },
+      { category: 'Mains', item_name: 'Butter chicken', description: 'Tomato gravy', ...type('non-veg'), variant_name: singleVariant, price_inr: 320, available: 'yes', ...pin('yes'), customize_options: '', image_url: '' },
     ];
   }
   return [
-    { category: 'Mobile', item_name: 'Vivo X1', description: '6.5" display, 128GB', variant_name: '128GB', price_inr: 15999, available: 'yes', ...pin('no'), image_url: '' },
-    { category: 'Mobile', item_name: 'Vivo X1', description: '6.5" display, 128GB', variant_name: '256GB', price_inr: 17999, available: 'yes', ...pin('no'), image_url: '' },
-    { category: 'Computer', item_name: 'Office keyboard', description: '', variant_name: '', price_inr: 1299, available: 'yes', ...pin('yes'), image_url: '' },
+    { category: 'Mobile', item_name: 'Vivo X1', description: '6.5" display, 128GB', variant_name: singleVariant || '128GB', price_inr: 15999, available: 'yes', ...pin('no'), customize_options: '', image_url: '' },
+    { category: 'Mobile', item_name: 'Vivo X1', description: '6.5" display, 128GB', variant_name: sizes[1] ?? '256GB', price_inr: 17999, available: 'yes', ...pin('no'), customize_options: '', image_url: '' },
+    { category: 'Computer', item_name: 'Office keyboard', description: '', variant_name: singleVariant, price_inr: 1299, available: 'yes', ...pin('yes'), customize_options: '', image_url: '' },
   ];
 }
 
@@ -154,6 +203,8 @@ export function parseBulkImportRecords(rows: Record<string, unknown>[]): BulkImp
       } else if (field === 'variantName') {
         const s = String(value ?? '').trim();
         if (s) mapped.variantName = s;
+      } else if (field === 'itemExtras') {
+        mapped.itemExtras = parseCustomizeOptionsCell(value);
       } else if (field === 'name' || field === 'category' || field === 'description') {
         mapped[field] = String(value ?? '').trim();
       }
@@ -169,6 +220,7 @@ export function parseBulkImportRecords(rows: Record<string, unknown>[]): BulkImp
       isNonVeg: mapped.isNonVeg ?? false,
       isFeatured: mapped.isFeatured ?? false,
       imageUrl: mapped.imageUrl,
+      itemExtras: mapped.itemExtras,
     });
   }
   return out;
@@ -177,7 +229,8 @@ export function parseBulkImportRecords(rows: Record<string, unknown>[]): BulkImp
 export function parseBulkImportFile(file: File): Promise<BulkImportRow[]> {
   return file.arrayBuffer().then((buf) => {
     const wb = XLSX.read(buf, { type: 'array' });
-    const sheet = wb.Sheets[wb.SheetNames[0]];
+    const sheetName = wb.SheetNames.find((n) => n.trim().toLowerCase() === 'items') ?? wb.SheetNames[0];
+    const sheet = sheetName ? wb.Sheets[sheetName] : undefined;
     if (!sheet) return [];
     const rows = XLSX.utils.sheet_to_json<Record<string, unknown>>(sheet, { defval: '' });
     return parseBulkImportRecords(rows);
@@ -185,19 +238,6 @@ export function parseBulkImportFile(file: File): Promise<BulkImportRow[]> {
 }
 
 const SAMPLE_DROPDOWN_ROWS = 500;
-
-function uniqueNames(values: Array<string | number | undefined>) {
-  const seen = new Set<string>();
-  const out: string[] = [];
-  for (const raw of values) {
-    const name = String(raw ?? '').trim();
-    const key = name.toLowerCase();
-    if (!name || seen.has(key)) continue;
-    seen.add(key);
-    out.push(name);
-  }
-  return out;
-}
 
 function sheetXml(content: unknown) {
   if (typeof content === 'string') return content;
@@ -217,7 +257,7 @@ function withListDropdowns(
   const block = `<dataValidations count="${validations.length}">${validations
     .map(
       (v) =>
-        `<dataValidation type="list" allowBlank="1" showErrorMessage="${v.strict ? 1 : 0}" sqref="${v.sqref}"><formula1>${v.formula}</formula1></dataValidation>`,
+        `<dataValidation type="list" allowBlank="1" showErrorMessage="${v.strict ? 1 : 0}" sqref="${v.sqref}"><formula1>${v.formula.startsWith('=') ? v.formula : `=${v.formula}`}</formula1></dataValidation>`,
     )
     .join('')}</dataValidations>`;
   const bytes = new TextEncoder().encode(sheetXml(entry.content).replace('</worksheet>', `${block}</worksheet>`));
@@ -231,14 +271,18 @@ export function buildBulkImportSample(opts: BulkImportSampleOptions) {
   const cols = bulkImportColumns(opts);
   const categories = uniqueNames([...(opts.categories ?? []), ...rows.map((row) => row.category)]);
   const sizes = uniqueNames([...(opts.sizes ?? []), ...rows.map((row) => row.variant_name)]);
-  const lists = [
-    categories,
-    opts.showVegBadge ? ['veg', 'non-veg'] : [],
-    sizes,
-    ['yes', 'no'],
-  ];
-  const listRows = Math.max(...lists.map((list) => list.length), 1);
-  const listSheet = Array.from({ length: listRows }, (_, i) => lists.map((list) => list[i] ?? ''));
+  const yesNo = ['yes', 'no'] as const;
+  const listCols: string[][] = [categories];
+  if (opts.showVegBadge) listCols.push(['veg', 'non-veg']);
+  let variantCol = -1;
+  if (sizes.length) {
+    variantCol = listCols.length;
+    listCols.push(sizes);
+  }
+  const yesNoCol = listCols.length;
+  listCols.push([...yesNo]);
+  const listRows = Math.max(...listCols.map((list) => list.length), 1);
+  const listSheet = Array.from({ length: listRows }, (_, i) => listCols.map((list) => list[i] ?? ''));
   const ws = XLSX.utils.json_to_sheet(rows, { header: cols });
   const wb = XLSX.utils.book_new();
   XLSX.utils.book_append_sheet(wb, ws, 'Items');
@@ -248,13 +292,13 @@ export function buildBulkImportSample(opts: BulkImportSampleOptions) {
   const col = (name: string) => XLSX.utils.encode_col(cols.indexOf(name));
   const sqref = (name: string) => `${col(name)}2:${col(name)}${SAMPLE_DROPDOWN_ROWS}`;
   const listRef = (index: number, length: number) => `Lists!$${XLSX.utils.encode_col(index)}$1:$${XLSX.utils.encode_col(index)}$${length}`;
-  return withListDropdowns(raw, [
-    ...(categories.length ? [{ sqref: sqref('category'), formula: listRef(0, categories.length), strict: false }] : []),
-    ...(opts.showVegBadge ? [{ sqref: sqref('type'), formula: listRef(1, 2), strict: true }] : []),
-    ...(sizes.length ? [{ sqref: sqref('variant_name'), formula: listRef(2, sizes.length), strict: false }] : []),
-    { sqref: sqref('available'), formula: listRef(3, 2), strict: true },
-    ...(opts.featured ? [{ sqref: sqref('featured'), formula: listRef(3, 2), strict: true }] : []),
-  ]);
+  const validations: { sqref: string; formula: string; strict: boolean }[] = [];
+  if (categories.length) validations.push({ sqref: sqref('category'), formula: listRef(0, categories.length), strict: false });
+  if (opts.showVegBadge) validations.push({ sqref: sqref('type'), formula: listRef(1, 2), strict: true });
+  if (variantCol >= 0) validations.push({ sqref: sqref('variant_name'), formula: listRef(variantCol, sizes.length), strict: false });
+  validations.push({ sqref: sqref('available'), formula: listRef(yesNoCol, 2), strict: true });
+  if (opts.featured) validations.push({ sqref: sqref('featured'), formula: listRef(yesNoCol, 2), strict: true });
+  return withListDropdowns(raw, validations);
 }
 
 export function downloadBulkImportSample(opts: BulkImportSampleOptions) {
@@ -338,6 +382,7 @@ export async function runBulkImport(
     const isNonVeg = group.some((r) => r.isNonVeg);
     const isFeatured = group.some((r) => r.isFeatured);
     const imageUrl = group.map((r) => r.imageUrl).find((url) => url);
+    const itemExtras = group.map((r) => r.itemExtras).find((extras) => extras?.length);
 
     const body: Record<string, unknown> = {
       name: first.name.trim(),
@@ -346,6 +391,7 @@ export async function runBulkImport(
       isNonVeg,
       isFeatured,
       ...(imageUrl ? { imageUrl } : {}),
+      ...(itemExtras ? { itemExtras } : {}),
     };
 
     if (priceVariantScope === 'product') {

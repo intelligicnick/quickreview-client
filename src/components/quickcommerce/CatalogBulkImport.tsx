@@ -26,6 +26,7 @@ export function CatalogBulkImport({ hub, refresh }: { hub: Hub; refresh: (messag
   const columns = bulkImportColumns(sample).map((col) => {
     if (col === 'type') return 'type (veg/non-veg)';
     if (col === 'available' || col === 'featured') return `${col} (yes/no)`;
+    if (col === 'customize_options') return 'customize_options (optional, e.g. Extra ghee:30; No onion)';
     if (col === 'variant_name' || col === 'image_url' || col === 'description') return `${col} (optional)`;
     return col;
   }).join(', ');

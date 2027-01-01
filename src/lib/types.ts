@@ -31,6 +31,8 @@ export type Location = {
   phone: string | null;
   email: string | null;
   googleReviewUrl: string | null;
+  opensAt?: string | null;
+  closesAt?: string | null;
   status: 'ACTIVE' | 'INACTIVE';
   createdAt: string;
 };

@@ -38,9 +38,9 @@ function Scene(props: Props & { compact?: boolean }) {
       <div inert className="flex flex-1 flex-col">
         <RevisitGuestFrame businessName={props.businessName} compact={compact}>
           {result ? (
-            <RevisitGuestResult result={result} compact={compact} action={props.hasMenu && <RevisitMenuLink compact={compact} />} />
+            <RevisitGuestResult result={result} businessName={props.businessName} compact={compact} action={props.hasMenu && <RevisitMenuLink compact={compact} />} />
           ) : (
-            <RevisitGuestForm compact={compact} nameRequired={props.settings.customerNameMode === 'required'} />
+            <RevisitGuestForm businessName={props.businessName} compact={compact} nameRequired={props.settings.customerNameMode === 'required'} />
           )}
         </RevisitGuestFrame>
       </div>

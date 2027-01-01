@@ -1,5 +1,6 @@
 import { Star } from 'lucide-react';
 import { BrandMark } from '../BrandMark';
+import { GuestPoweredBy } from '../GuestPoweredBy';
 
 const RATING_OPTIONS: Record<number, { label: string }> = {
   1: { label: 'Terrible' },
@@ -96,20 +97,7 @@ export function ReviewGuestRatingPreview({
         ) : null}
       </div>
 
-      <footer
-        className={`mt-auto flex shrink-0 items-center justify-center gap-1 border-t border-slate-100 ${
-          compact ? 'px-2.5 py-1.5' : 'px-4 py-2.5'
-        }`}
-      >
-        <span
-          className={`font-semibold tracking-[0.14em] text-slate-400 ${
-            compact ? 'text-[6px]' : 'text-[8px]'
-          }`}
-        >
-          POWERED BY
-        </span>
-        <BrandMark className={compact ? '!h-2 max-w-[3.25rem] opacity-70' : '!h-3 max-w-[4.5rem] opacity-70'} />
-      </footer>
+      <GuestPoweredBy compact className="mt-auto shrink-0 border-slate-100 py-2!" />
     </div>
   );
 }

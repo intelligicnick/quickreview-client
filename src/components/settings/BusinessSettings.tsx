@@ -25,12 +25,13 @@ const PRODUCT_LINKS = [
 
 const EDITOR_ROLES = ['BUSINESS_OWNER', 'BUSINESS_ADMIN', 'RESTAURANT_MANAGER'];
 
-type Values = { name: string; category: string; locationName: string; phone: string; email: string; address: string };
+type Values = { name: string; category: string; locationName: string; phone: string; email: string; address: string; opensAt: string; closesAt: string };
 type Loaded = { business: Business; location: LocationDetails; canEdit: boolean; sharedName: boolean };
 
 const toValues = ({ business, location }: Loaded): Values => ({
   name: business.name, category: business.category ?? '', locationName: location.name,
   phone: location.phone ?? '', email: location.email ?? '', address: location.address ?? '',
+  opensAt: location.opensAt ?? '', closesAt: location.closesAt ?? '',
 });
 
 export const LEAVE_WARNING = 'Leave without saving your changes?';
@@ -114,7 +115,9 @@ function LoadedSettings({ selected, dirty, onDirty }: { selected: LocationOption
     const pick = (keys: (keyof Values)[], rename: Partial<Record<keyof Values, string>> = {}) =>
       Object.fromEntries(keys.filter(changed).map((key) => [rename[key] ?? key, v[key]]));
     const businessPatch = pick(['name', 'category']);
-    const locationPatch: Record<string, string> = pick(['locationName', 'phone', 'email', 'address'], { locationName: 'name' });
+    const locationPatch: Record<string, string | null> = pick(['locationName', 'phone', 'email', 'address'], { locationName: 'name' });
+    if (changed('opensAt')) locationPatch.opensAt = v.opensAt || null;
+    if (changed('closesAt')) locationPatch.closesAt = v.closesAt || null;
     if (data.sharedName && v.name !== data.location.name) locationPatch.name = v.name;
 
     setBusy(true);
@@ -182,6 +185,9 @@ function LoadedSettings({ selected, dirty, onDirty }: { selected: LocationOption
                   <Field label="Phone" type="tel" maxLength={32} autoComplete="tel" placeholder="98765 43210" {...field('phone')} />
                   <Field label="Email" type="email" maxLength={254} autoComplete="email" placeholder="you@business.com" {...field('email')} />
                   <Field className="sm:col-span-2" label="Address" maxLength={500} autoComplete="street-address" placeholder="Street, area, city" {...field('address')} />
+                  <Field label="Opens at" type="time" {...field('opensAt')} />
+                  <Field label="Closes at" type="time" {...field('closesAt')} />
+                  <p className="sm:col-span-2 text-[13px]/[19px] text-muted">Set both times to show open hours on your guest menu. Leave empty to hide hours and stay always open for orders.</p>
                 </div>
                 <button type="submit" hidden tabIndex={-1} aria-hidden />
               </form>

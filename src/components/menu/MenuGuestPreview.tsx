@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from 'react';
 import { Layers, Star, Utensils, Folder, type LucideIcon } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { catalogName } from '../../lib/catalog-copy';
@@ -14,8 +14,10 @@ import { MenuCatalogItem, type MenuCatalogItemModel } from './MenuCatalogItem';
 import { MenuCatalogSearch } from './MenuCatalogSearch';
 import { MenuGuestCartBar } from './MenuGuestCartBar';
 import { MenuGuestComboCard } from './MenuGuestComboCard';
-import { VegMark } from './VegMark';
-import { ToggleSwitch } from '../quickcommerce/ToggleSwitch';
+import { Clock } from 'lucide-react';
+import type { MenuHours } from '../../lib/location-hours';
+import { closedOrderFromLabel } from '../../lib/location-hours';
+import type { RevisitCheckInResult } from '../../lib/revisit-check-in';
 
 export type GuestCategory = { id: string; name: string; priceVariants?: PriceVariant[]; items: MenuCatalogItemModel[] };
 
@@ -30,6 +32,7 @@ type Props = {
   locationName: string;
   address?: string | null;
   phone?: string | null;
+  hours?: MenuHours | null;
   copy: { pageTitle: string; showVegBadge: boolean; guestBrowse?: boolean; tabs?: Array<{ id: string; label: string }>; unavailableItem?: string };
   categories: GuestCategory[];
   /** Supplied by the public page; otherwise derived from `categories`. */
@@ -50,12 +53,24 @@ type Props = {
   compact?: boolean;
   showUnavailableFirst?: boolean;
   /** The live guest page rather than a merchant preview. */
-  live?: { tableToken?: string | null; guestMobile?: string; top?: ReactNode; footer?: ReactNode };
+  live?: {
+    tableToken?: string | null;
+    tableLabel?: string;
+    guestMobile?: string;
+    guestName?: string;
+    revisitData?: RevisitCheckInResult | null;
+    top?: ReactNode;
+    footer?: ReactNode;
+  };
 };
 
+/** Full vs pinned guest banner; keep delta in sync with collapse margin compensation below. */
+export const GUEST_MENU_BANNER_EXPANDED = '9.75rem';
+export const GUEST_MENU_BANNER_COLLAPSED = '4.5rem';
+/** ponytail: 6.25rem = -mt-4 + banner shrink (9.75 - 4.5) */
 /** The guest menu, shared by the public page and the merchant preview. */
 export function MenuGuestPreview({
-  locationName, address = null, phone = null, copy, categories, unavailableCategories, unavailableSectionLabel,
+  locationName, address = null, phone = null, hours = null, copy, categories, unavailableCategories, unavailableSectionLabel,
   priceVariantScope = 'product', activeCategoryId = 'all', featuredTabLabel = 'Today’s special', comboTabLabel = 'Combos',
   combos = [], catalogBannerUrl = null, catalogGuestLayout: layout = 'list', slug = '', menuCartEnabled = false,
   cartStorageVariant = 'guest', merchantTakeOrder, compact = false, showUnavailableFirst = false, live,
@@ -65,7 +80,23 @@ export function MenuGuestPreview({
   const [pill, setPill] = useState<MenuCatalogPillId>(activeCategoryId);
   const [vegOnly, setVegOnly] = useState(false);
   const [revision, setRevision] = useState(0);
-  useEffect(() => { setPill(activeCategoryId); setSearch(''); }, [activeCategoryId]);
+  useEffect(() => {
+    setPill(activeCategoryId);
+    setSearch('');
+    setVegOnly(false);
+  }, [activeCategoryId]);
+
+  function onPillChange(next: MenuCatalogPillId) {
+    if (next === 'veg') {
+      setVegOnly((on) => !on);
+      return;
+    }
+    setPill(next);
+    setVegOnly(false);
+  }
+
+  const orderingOpen = hours?.openNow ?? true;
+  const closedNote = closedOrderFromLabel(hours ?? undefined);
 
   const { available, unavailable } = useMemo(
     () => (unavailableCategories ? { available: categories.filter((c) => c.items.length), unavailable: unavailableCategories } : partitionGuestCatalogCategories(categories)),
@@ -92,7 +123,7 @@ export function MenuGuestPreview({
 
   const placement = compact ? 'panel' : 'viewport';
   const bump = () => setRevision((n) => n + 1);
-  const cartOn = Boolean(merchantTakeOrder) || menuCartEnabled;
+  const cartOn = (Boolean(merchantTakeOrder) || menuCartEnabled) && orderingOpen;
   const storageKey = slug && cartStorageVariant !== 'guest' ? menuCartStorageKey(slug, cartStorageVariant) : undefined;
   const cart: CartContext | undefined = cartOn && slug ? { slug, storageKey, revision, onChange: bump, compact, placement } : undefined;
   const unavailableTitle = unavailableSectionLabel ?? copy.tabs?.find((t) => t.id === 'unavailable')?.label ?? 'Not available';
@@ -118,19 +149,11 @@ export function MenuGuestPreview({
   const toolbar = (
     <div className={cn('mx-auto flex w-full max-w-lg flex-col', compact ? 'gap-2' : 'gap-3')}>
       <MenuCatalogSearch compact={compact} value={search} onChange={setSearch} placeholder={browse ? 'Search items' : `Search ${catalogName(copy.pageTitle).toLowerCase()}`} />
-      {copy.showVegBadge && (
-        <div className={cn('flex items-center justify-between gap-2 rounded-lg border border-line bg-paper/80 px-3', compact ? 'py-1.5' : 'py-2')}>
-          <span className={cn('flex min-w-0 items-center gap-1.5 font-medium text-ink', compact ? 'text-xs' : 'text-sm')}>
-            <VegMark isNonVeg={false} className="mr-0!" />
-            Veg only
-          </span>
-          <ToggleSwitch label="Show veg items only" text={compact ? undefined : 'On'} checked={vegOnly} onChange={setVegOnly} />
-        </div>
-      )}
-      {(browse ? menuCategories.length > 1 : menuCategories.length > 0 && !searchActive) && (
-        <MenuCatalogCategoryPills compact={compact} categories={menuCategories} active={pill} onChange={setPill}
+      {(copy.showVegBadge || browse ? menuCategories.length > 1 : menuCategories.length > 0 && !searchActive) && (
+        <MenuCatalogCategoryPills compact={compact} categories={menuCategories} active={vegOnly ? 'veg' : pill} onChange={onPillChange}
           featuredTabLabel={featuredTabLabel} showFeaturedPill={!browse && featured.length > 0}
-          comboTabLabel={comboTabLabel} showComboPill={!browse && liveCombos.length > 0} />
+          comboTabLabel={comboTabLabel} showComboPill={!browse && liveCombos.length > 0}
+          showVegPill={copy.showVegBadge} />
       )}
     </div>
   );
@@ -151,17 +174,64 @@ export function MenuGuestPreview({
 
   const empty = !visible.length && !showFeatured && !showCombos && (searchActive || !hasUnavailable || pill !== 'all');
 
+  const [bannerCollapsed, setBannerCollapsed] = useState(false);
+  const bannerCollapsedRef = useRef(false);
+  useEffect(() => {
+    if (compact) return;
+    let frame = 0;
+    const update = () => {
+      frame = 0;
+      const y = window.scrollY;
+      let next = bannerCollapsedRef.current;
+      if (!next && y > 72) next = true;
+      else if (next && y < 16) next = false;
+      if (next === bannerCollapsedRef.current) return;
+      bannerCollapsedRef.current = next;
+      setBannerCollapsed(next);
+    };
+    const onScroll = () => {
+      if (frame) return;
+      frame = requestAnimationFrame(update);
+    };
+    update();
+    window.addEventListener('scroll', onScroll, { passive: true });
+    return () => {
+      window.removeEventListener('scroll', onScroll);
+      if (frame) cancelAnimationFrame(frame);
+    };
+  }, [compact]);
+
+  const guestBannerH = compact ? undefined : (bannerCollapsed ? GUEST_MENU_BANNER_COLLAPSED : GUEST_MENU_BANNER_EXPANDED);
+
   return (
-    <div className={cn('flex flex-col bg-white text-ink', compact ? 'relative h-full min-h-0 flex-1 overflow-hidden' : 'min-h-dvh')}>
-      <MenuCatalogBanner compact={compact} locationName={locationName} address={address} phone={phone} bannerImageUrl={catalogBannerUrl} />
-      <div className={cn('relative -mt-4 flex flex-1 flex-col rounded-t-[16px] bg-white', compact && 'min-h-0')}>
-        <div className={cn('shrink-0 rounded-t-[16px] bg-white', compact ? 'px-3 pt-3 pb-2' : 'px-4 pt-3 pb-2', !compact && !browse && 'sticky z-20', !compact && (live ? 'top-0' : 'top-14'))}>
+    <div className={cn('flex flex-col bg-white text-ink', compact ? 'relative h-full min-h-0 flex-1 overflow-hidden' : 'min-h-dvh')}
+      style={guestBannerH ? { '--menu-banner-h': guestBannerH } as CSSProperties : undefined}>
+      <MenuCatalogBanner compact={compact} collapsed={!compact && bannerCollapsed} locationName={locationName} address={address}
+        phone={phone} hours={hours} bannerImageUrl={catalogBannerUrl} />
+      <div className={cn('relative flex flex-1 flex-col rounded-t-[16px] bg-white',
+        compact && 'min-h-0',
+        !compact && 'transition-[margin-top] duration-300 ease-in-out',
+        !compact && (bannerCollapsed ? '-mt-[6.25rem]' : '-mt-4'))}>
+        <div className={cn('shrink-0 rounded-t-[16px] bg-white shadow-[0_1px_0_var(--color-line)]',
+          compact ? 'px-3 pt-3 pb-2' : 'px-4 pt-3 pb-2',
+          !compact && (live || !browse) && 'sticky z-20 bg-white',
+          !compact && live && 'transition-[top] duration-300 ease-in-out',
+          !compact && !live && !browse && 'top-14')}
+          style={!compact && live ? { top: guestBannerH } as CSSProperties : undefined}>
           {toolbar}
         </div>
         <Body id={live ? 'main-content' : undefined} tabIndex={live ? -1 : undefined}
-          className={cn('w-full flex-1 outline-none', compact ? 'min-h-0 overflow-y-auto overscroll-contain px-3 [scrollbar-width:none]' : 'mx-auto max-w-lg px-4 pt-1',
+          className={cn('w-full flex-1 outline-none',
+            compact ? 'min-h-0 overflow-y-auto overscroll-contain px-3 [scrollbar-width:none]' : 'mx-auto max-w-lg px-4',
+            compact ? 'pt-1' : live ? 'pt-4' : 'pt-1',
             cart ? (compact ? 'pb-16' : 'pb-28') : 'pb-6')}>
           {live?.top}
+          {closedNote && (
+            <div className="mb-4 flex gap-2 rounded-lg border border-amber-line bg-amber-50 px-3 py-2.5 text-[13px]/[19px] text-amber-800">
+              <Clock size={18} className="mt-0.5 shrink-0" aria-hidden />
+              <p><span className="font-semibold">Closed now.</span> {closedNote}</p>
+            </div>
+          )}
           <div className={cn('flex flex-col', compact ? 'gap-3' : 'gap-5')}>
             {showUnavailableFirst && unavailableBlock}
             {showCombos && (
@@ -198,8 +268,9 @@ export function MenuGuestPreview({
         </Body>
       </div>
       {cart && <MenuGuestCartBar key={storageKey ?? slug + (live?.tableToken ?? '')} placement={placement} raised={!live && !compact}
-        slug={slug} storageKey={storageKey} merchantPlace={merchantTakeOrder} tableToken={live?.tableToken} guestMobile={live?.guestMobile}
-        revision={revision} onCartChange={bump} />}
+        slug={slug} storageKey={storageKey} merchantPlace={merchantTakeOrder} tableToken={live?.tableToken} tableLabel={live?.tableLabel}
+        guestMobile={live?.guestMobile} guestName={live?.guestName} locationName={locationName} phone={phone}
+        revisitData={live?.revisitData} revision={revision} onCartChange={bump} onCloseCart={bump} />}
     </div>
   );
 }

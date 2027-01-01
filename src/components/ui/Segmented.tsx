@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { cn } from '../../lib/cn';
 
-export type SegmentedOption<T extends string> = { id: T; label: string; badge?: ReactNode };
+export type SegmentedOption<T extends string> = { id: T; label: string; badge?: ReactNode; disabled?: boolean };
 
 export function Segmented<T extends string>({
   value,
@@ -32,14 +32,18 @@ export function Segmented<T extends string>({
     >
       {options.map((opt) => {
         const pressed = opt.id === value;
+        const off = Boolean(opt.disabled);
         return (
           <button
             key={opt.id}
             type="button"
             aria-pressed={pressed}
-            onClick={() => onChange(opt.id)}
+            disabled={off}
+            aria-disabled={off || undefined}
+            onClick={() => !off && onChange(opt.id)}
             className={cn(
-              'inline-flex min-h-11 shrink-0 cursor-pointer items-center justify-center gap-1.5 px-3 whitespace-nowrap transition-colors',
+              'inline-flex min-h-11 shrink-0 items-center justify-center gap-1.5 px-3 whitespace-nowrap transition-colors',
+              off ? 'cursor-not-allowed opacity-45' : 'cursor-pointer',
               chips
                 ? cn(
                     'rounded-lg border text-sm/[18px] font-medium max-md:focus-visible:-outline-offset-2 md:min-h-8 md:text-[13px]/[18px]',

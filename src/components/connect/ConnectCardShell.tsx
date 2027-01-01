@@ -4,6 +4,7 @@ import { whatsAppHref } from '../../lib/crm/whatsapp';
 import { formatIndianPhone } from '../../lib/format-phone';
 import { initialsFromName } from '../../lib/initials';
 import { safeExternalHref } from '../../lib/safe-external-url';
+import { GuestPoweredBy } from '../GuestPoweredBy';
 
 export type ConnectCardProfile = {
   displayName: string;
@@ -137,7 +138,7 @@ export function ConnectCardShell({ profile, links, mode = 'live', compact, onExc
         {renderRows(contacts)}
         {renderRows(linkRows, true)}
       </div>
-      <footer className="shrink-0 border-t border-line p-3 text-center text-[11px]/4 text-muted">Powered by QuickReview</footer>
+      <GuestPoweredBy compact className="shrink-0" />
     </div>
   );
 }

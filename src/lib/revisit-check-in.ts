@@ -41,6 +41,8 @@ export type RevisitCheckInResult = {
     visitThreshold: number;
     visitsRemaining: number;
   }[];
+  nextVisitAt?: string | null;
+  nextVisitLabel?: string | null;
 };
 
 function revisitBase(code: string) {

@@ -3,6 +3,8 @@ import type { MenuCartLine } from './menu-guest-cart';
 
 export type MenuOrderStatus = 'new' | 'accepted' | 'ready' | 'completed' | 'cancelled';
 
+export type MenuFulfillmentType = 'dine_in' | 'takeaway' | 'delivery';
+
 export type MenuOrderLineExtra = { id: string; name: string; priceInr: number };
 
 export type MenuOrderLine = {
@@ -28,6 +30,10 @@ export type MenuOrder = {
   lines: MenuOrderLine[];
   crmQuotationId: string | null;
   crmSaleId: string | null;
+  fulfillmentType?: MenuFulfillmentType | null;
+  tableLabel?: string | null;
+  deliveryAddress?: string | null;
+  orderNumber?: number | null;
   createdAt: string;
   updatedAt: string;
 };
@@ -69,6 +75,10 @@ export async function submitPublicMenuOrder(
     tableToken?: string;
     guestSessionKey?: string;
     idempotencyKey?: string;
+    guestName?: string;
+    fulfillmentType?: MenuFulfillmentType;
+    tableLabel?: string;
+    deliveryAddress?: string;
   },
 ): Promise<MenuOrder & { guestSessionKey?: string }> {
   return api(`/api/public/menu/${encodeURIComponent(slug)}/orders`, {
@@ -78,9 +88,13 @@ export async function submitPublicMenuOrder(
       lines: cartLinesToOrderPayload(input.lines),
       note: input.note,
       guestMobile: input.guestMobile,
+      guestName: input.guestName,
       tableToken: input.tableToken,
       guestSessionKey: input.guestSessionKey,
       idempotencyKey: input.idempotencyKey,
+      fulfillmentType: input.fulfillmentType,
+      tableLabel: input.tableLabel,
+      deliveryAddress: input.deliveryAddress,
     },
   });
 }

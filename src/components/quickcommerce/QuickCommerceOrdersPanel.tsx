@@ -7,7 +7,7 @@ import { crmPath } from '../../lib/crm/paths';
 import { formatInr } from '../../lib/menu-pricing';
 import {
   MENU_ORDER_NEXT_STATUS, MENU_ORDER_STATUS_LABEL, createCrmSaleFromMenuOrder, fetchMenuOrders, updateMenuOrderStatus,
-  type MenuOrder, type MenuOrderStatus,
+  type MenuFulfillmentType, type MenuOrder, type MenuOrderStatus,
 } from '../../lib/menu-orders';
 import type { Hub } from '../../pages/QuickMenuPage';
 import { Alert, Button, ConfirmDialog, EmptyState, ErrorState, IconButton, LoadingState, Segmented, StatusPill, useIsMobile } from '../ui';
@@ -29,7 +29,15 @@ const advanceLabel: Partial<Record<MenuOrderStatus, string>> = { new: 'Accept', 
 const statuses = Object.keys(MENU_ORDER_STATUS_LABEL) as MenuOrderStatus[];
 type Filter = 'open' | MenuOrderStatus;
 
-const reference = (order: MenuOrder) => `Order #${order.id.slice(-6).toUpperCase()}`;
+const reference = (order: MenuOrder) => (order.orderNumber ? `Order ${order.orderNumber}` : `Order #${order.id.slice(-6).toUpperCase()}`);
+
+function fulfillmentSummary(order: MenuOrder) {
+  const type = order.fulfillmentType as MenuFulfillmentType | null | undefined;
+  if (type === 'dine_in') return order.tableLabel ? `Dine in · Table ${order.tableLabel}` : 'Dine in';
+  if (type === 'takeaway') return 'Takeaway';
+  if (type === 'delivery') return order.deliveryAddress ? `Delivery · ${order.deliveryAddress}` : 'Delivery';
+  return '';
+}
 function formatOrderExtras(line: MenuOrder['lines'][number]) {
   if (!line.extras?.length) return '';
   return line.extras.map((row) => (row.priceInr > 0 ? `${row.name} +${formatInr(row.priceInr)}` : row.name)).join(', ');
@@ -295,6 +303,9 @@ export function QuickCommerceOrdersPanel({ hub, refresh, onNavigate }: Props) {
               </ul>
               <div className="flex items-center justify-between px-4 py-3.5 text-base font-semibold"><span>Total</span><span className="text-xl">{formatInr(detail.totalInr)}</span></div>
             </div>
+            {fulfillmentSummary(detail) && (
+              <div><p className={labelText}>Fulfillment</p><p className="mt-1 [overflow-wrap:anywhere]">{fulfillmentSummary(detail)}</p></div>
+            )}
             {detail.note && <div><p className={labelText}>Note from guest</p><p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">{detail.note}</p></div>}
             <div className="flex flex-col items-start gap-2 border-t border-line pt-4">
               {detail.crmSaleId ? <Link to={crmPath('sales')} className="ui-btn">Open sale in CRM <ArrowUpRight size={16} aria-hidden /></Link> : <>

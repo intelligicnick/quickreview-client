@@ -2,6 +2,7 @@ import { useId, useState, type ReactNode } from 'react';
 import { ArrowLeft, Sparkles, Star } from 'lucide-react';
 import { cn } from '../../lib/cn';
 import { BrandMark } from '../BrandMark';
+import { GuestPoweredBy } from '../GuestPoweredBy';
 import { Alert, Button, IconButton, StatusPill } from '../ui';
 
 const RATINGS = ['', 'Terrible', 'Poor', 'Okay', 'Very good', 'Excellent'];
@@ -36,7 +37,7 @@ export function GuestBrand({ compact }: { compact?: boolean }) {
 }
 
 export function GuestFooter() {
-  return <p className="shrink-0 border-t border-line p-3 text-center text-[11px]/4 text-muted">Powered by QuickReview</p>;
+  return <GuestPoweredBy compact className="shrink-0" />;
 }
 
 export function GuestRating({

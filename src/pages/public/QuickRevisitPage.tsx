@@ -8,6 +8,7 @@ import {
   type GuestPlanBlockReason,
 } from '../../components/GuestPlanBlocked';
 import { BrandMark } from '../../components/BrandMark';
+import { GuestPoweredBy } from '../../components/GuestPoweredBy';
 import {
   clearQuickRevisitGuestSession,
   deviceSessionIdForCode,
@@ -166,7 +167,7 @@ export function QuickRevisitPage() {
     <main className="merchant-theme mx-auto flex min-h-dvh max-w-lg flex-col bg-white md:border-x md:border-line">
       <RevisitGuestFrame businessName={page.businessName} back={back}>
         {result ? (
-          <RevisitGuestResult result={result} action={page.storePath && <RevisitMenuLink to={page.storePath} />}>
+          <RevisitGuestResult result={result} businessName={page.businessName} action={page.storePath && <RevisitMenuLink to={page.storePath} />}>
             <button
               type="button"
               className="-my-2 min-h-11 cursor-pointer self-center rounded-lg px-3 text-sm font-semibold text-body hover:text-ink hover:underline"
@@ -183,12 +184,13 @@ export function QuickRevisitPage() {
           </RevisitGuestResult>
         ) : (
           <RevisitGuestForm
+            businessName={page.businessName}
             nameRequired={page.customerNameMode === 'required'}
             mobile={mobile} name={name} onMobile={setMobile} onName={setName}
             onSubmit={(e) => void onSubmit(e)} submitting={submitting} error={error}
           />
         )}
-        <BrandMark className="mt-auto self-center h-7!" />
+        <GuestPoweredBy compact showQuickPick className="mt-8 w-full shrink-0" />
       </RevisitGuestFrame>
     </main>
   );
