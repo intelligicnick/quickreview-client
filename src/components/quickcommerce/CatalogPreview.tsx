@@ -90,15 +90,14 @@ function GuestMenu({ hub, tab, categoryId, compact }: { hub: Hub; tab: string; c
   const menu = list.error ? <ErrorState title="Preview didn’t load" onRetry={list.retry} />
     : list.loading ? <LoadingState label="Loading preview" rows={5} />
     : <MenuGuestPreview compact={compact} showUnavailableFirst={tab === 'unavailable'}
-      locationName={hub.locationName} address={hub.address} phone={hub.phone} copy={hub.copy}
+      locationName={hub.locationName} address={hub.address} phone={hub.phone} hours={hub.hours} copy={hub.copy}
       categories={categories} combos={hub.combos} catalogBannerUrl={hub.catalogBannerUrl} priceVariantScope={hub.priceVariantScope}
       activeCategoryId={active}
       featuredTabLabel={hub.copy.tabs.find((t) => t.id === 'featured')?.label}
       comboTabLabel={hub.copy.tabs.find((t) => t.id === 'bundles')?.label}
       catalogGuestLayout={hub.effectiveCatalogGuestLayout} slug={hub.slug}
       menuCartEnabled={hub.menuCartEnabled || hub.canManage}
-      cartStorageVariant={hub.canManage ? 'preview' : 'guest'}
-      merchantTakeOrder={hub.canManage ? { locationId: hub.locationId, counterSale: true } : undefined} />;
+      cartStorageVariant={hub.canManage ? 'preview' : 'guest'} />;
 
   return <>
     {compact ? <PhonePreview footer={false} className="max-w-[278px]! [&>div]:h-[520px]!">{menu}</PhonePreview> : menu}
@@ -126,7 +125,7 @@ export function CatalogPreview({ hub, tab, categoryId }: Props) {
         <div className="min-w-0 flex-1">
           <h2 className="text-[15px]/[22px] font-semibold">Guest preview</h2>
           <p className="text-[13px]/[19px] text-muted">
-            {hub.canManage ? 'Guest view — add items here for counter sale' : 'What your customers see'}
+            What your customers see
           </p>
         </div>
         {live ? <StatusPill variant="live" /> : <StatusPill variant="pending" label="Locked" />}

@@ -9,6 +9,7 @@ import { useLocationContext } from '../lib/location-context';
 import { catalogBundlesTabIsCombos, catalogBundlesTabLabel } from '../lib/catalog-bundles-tab';
 import { countLabel, formatCount, normalizeCatalogCopy } from '../lib/catalog-copy';
 import type { CatalogGuestLayout } from '../lib/catalog-guest-layout';
+import type { MenuHours } from '../lib/location-hours';
 import type { MenuCombo } from '../lib/menu-combos';
 import type { MenuItemExtra, PricedMenuItem, PriceVariant } from '../lib/menu-pricing';
 import { isProductAccessLive, type ProductAccessLike } from '../lib/product-access';
@@ -61,6 +62,7 @@ export type Hub = {
   slug: string;
   address?: string | null;
   phone?: string | null;
+  hours?: MenuHours;
   businessCategory: string | null;
   businessSubcategories: string[];
   needsOnboarding: boolean;

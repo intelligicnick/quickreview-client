@@ -16,6 +16,8 @@ type Props = {
   slug: string;
   storageKey?: string;
   merchantPlace?: { locationId: string; onPlaced?: () => void; counterSale?: boolean };
+  /** Guest checkout UI; Place order stays local and does not hit the shop. */
+  previewCheckout?: boolean;
   tableToken?: string | null;
   tableLabel?: string;
   guestMobile?: string | null;
@@ -62,7 +64,7 @@ function fulfillmentLine(type: MenuFulfillmentType | null | undefined, table?: s
 }
 
 export function MenuGuestCartBar({
-  slug, storageKey, merchantPlace, tableToken, tableLabel, guestMobile, guestName: savedName, locationName = '',
+  slug, storageKey, merchantPlace, previewCheckout, tableToken, tableLabel, guestMobile, guestName: savedName, locationName = '',
   phone, revisitData, revision, onCartChange, placement = 'viewport', raised,
 }: Props) {
   const cartKey = storageKey ?? menuCartStorageKey(slug);
@@ -98,19 +100,20 @@ export function MenuGuestCartBar({
 
   async function placeOrder() {
     if (placing || lines.length === 0) return;
+    const guestCheckout = !merchantPlace || previewCheckout;
     const mob = mobile.trim() || guestMobile?.trim() || '';
-    if (!merchantPlace && !mob) {
+    if (guestCheckout && !mob) {
       setPlaceError('Add your mobile number so the shop can reach you.');
       return;
     }
-    if (!merchantPlace) {
+    if (guestCheckout) {
       const normalized = normalizeMobile(mob);
       if (!normalized.ok) {
         setPlaceError(normalized.message);
         return;
       }
     }
-    if (!merchantPlace && fulfillment === 'delivery' && !deliveryAddress.trim()) {
+    if (guestCheckout && fulfillment === 'delivery' && !deliveryAddress.trim()) {
       setPlaceError('Add your delivery address.');
       return;
     }
@@ -126,7 +129,25 @@ export function MenuGuestCartBar({
           guestSessionKey: token ? readGuestSessionKey(slug, token) || crypto.randomUUID() : undefined,
         };
       }
-      if (merchantPlace) {
+      if (previewCheckout) {
+        const type = fulfillment;
+        const now = new Date().toISOString();
+        setPlaced({
+          id: 'preview', locationId: '', status: 'new', guestMobile: mob, guestName: guestName.trim() || null,
+          note: note.trim() || null, totalInr: cartTotalInr(lines),
+          lines: lines.map((line) => ({
+            itemId: line.itemId, variantId: line.variantId, variantLabel: line.variantLabel,
+            name: line.name, priceInr: line.priceInr, qty: line.qty, extras: line.selectedExtras,
+          })),
+          crmQuotationId: null, crmSaleId: null, fulfillmentType: type,
+          tableLabel: type === 'dine_in' ? (tableNum.trim() || null) : null,
+          deliveryAddress: type === 'delivery' ? deliveryAddress.trim() : null,
+          orderNumber: 1, createdAt: now, updatedAt: now,
+        });
+        attempt.current = null;
+        persist([]);
+        setNote('');
+      } else if (merchantPlace) {
         await submitMerchantMenuOrder(merchantPlace.locationId, {
           lines, note, guestMobile: mob || undefined, guestName: guestName.trim() || undefined, idempotencyKey: attempt.current.key,
         });
@@ -173,7 +194,7 @@ export function MenuGuestCartBar({
   const total = cartTotalInr(lines);
   if (count === 0 && !open) return null;
   const panel = placement === 'panel';
-  const isGuest = !merchantPlace;
+  const isGuest = !merchantPlace || Boolean(previewCheckout);
   const placedLines = placed?.lines ?? [];
   const placedTotal = placed?.totalInr ?? total;
   const tel = phone?.trim() ? phone.replace(/\s/g, '') : null;

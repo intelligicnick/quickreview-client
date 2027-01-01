@@ -268,7 +268,8 @@ export function MenuGuestPreview({
         </Body>
       </div>
       {cart && <MenuGuestCartBar key={storageKey ?? slug + (live?.tableToken ?? '')} placement={placement} raised={!live && !compact}
-        slug={slug} storageKey={storageKey} merchantPlace={merchantTakeOrder} tableToken={live?.tableToken} tableLabel={live?.tableLabel}
+        slug={slug} storageKey={storageKey} merchantPlace={merchantTakeOrder} previewCheckout={cartStorageVariant === 'preview'}
+        tableToken={live?.tableToken} tableLabel={live?.tableLabel}
         guestMobile={live?.guestMobile} guestName={live?.guestName} locationName={locationName} phone={phone}
         revisitData={live?.revisitData} revision={revision} onCartChange={bump} onCloseCart={bump} />}
     </div>
