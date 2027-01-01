@@ -108,6 +108,7 @@ function LocationDashboard() {
   const menu = snapshot?.menu;
   const connect = snapshot?.connect;
   const billing = snapshot?.billing;
+  const reviewLive = Boolean(billing && isProductAccessLive(billing.quickReview));
 
   const attention = useMemo(() => {
     if (!selected || !billing) return [];
@@ -149,7 +150,7 @@ function LocationDashboard() {
         });
       }
     }
-    if (review && !review.googleReviewUrl) {
+    if (reviewLive && review && !review.googleReviewUrl) {
       items.push({
         id: 'google', tone: 'amber',
         title: 'Google review link missing',
@@ -182,7 +183,7 @@ function LocationDashboard() {
         });
       }
     }
-    if (review?.reviewUnlocked) {
+    if (reviewLive && review) {
       const { pageViews, googleOpens, privateFeedback } = review.stats;
       const left = pageViews - googleOpens - privateFeedback;
       if (left > 0) {
@@ -196,7 +197,7 @@ function LocationDashboard() {
       }
     }
     return items.slice(0, 3);
-  }, [selected, billing, review, crm]);
+  }, [selected, billing, review, crm, reviewLive]);
 
   const setupSteps = useMemo(() => {
     if (!selected || !snapshot) return [];
@@ -280,7 +281,7 @@ function LocationDashboard() {
         <GoogleImportPanel onImported={() => void refresh()} />
       ) : null}
 
-      {selected && (failed || crmFailed || (snapshot && (!billing || !review || !menu || !connect))) && (
+      {selected && (failed || crmFailed || (snapshot && (!billing || !menu || !connect || (reviewLive && !review)))) && (
         <div role="alert" className="flex flex-wrap items-center gap-x-3 rounded-xl bg-amber-50 px-4 text-sm text-amber-800">
           Some location details couldn’t load.
           <button className="min-h-11 font-semibold underline" onClick={() => setAttempt((n) => n + 1)}>Retry</button>
@@ -351,14 +352,14 @@ function LocationDashboard() {
                 </li>
               ))}
               {!attention.length && <li className="flex items-center gap-3 px-4 py-4 text-body md:px-5">
-                {crmPending ? 'Checking your follow-ups…' : crmFailed || !billing || !review ? 'Activity is incomplete. Retry above.' : <>
+                {crmPending ? 'Checking your follow-ups…' : crmFailed || !billing || (reviewLive && !review) ? 'Activity is incomplete. Retry above.' : <>
                   <span className="grid size-9 shrink-0 place-items-center rounded-lg bg-green-50 text-green-700"><CheckCircle2 size={18} aria-hidden /></span>
                   You’re all caught up.
                 </>}
               </li>}
             </ul>
           </section>
-          {review && <section className="min-w-0 flex-[1_1_320px] md:overflow-hidden md:rounded-xl md:border md:border-line md:bg-white">
+          {reviewLive && review && <section className="min-w-0 flex-[1_1_320px] md:overflow-hidden md:rounded-xl md:border md:border-line md:bg-white">
             <div className="flex items-center justify-between pb-4 md:border-b md:border-line md:px-5 md:pt-4">
               <div>
                 <h2 className={sectionTitle}>Review activity</h2>

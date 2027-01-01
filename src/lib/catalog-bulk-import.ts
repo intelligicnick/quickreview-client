@@ -28,6 +28,7 @@ export type BulkImportSampleOptions = {
   featured: boolean;
   categories?: string[];
   sizes?: string[];
+  sizesByCategory?: Record<string, string[]>;
 };
 
 const HEADER_ALIASES: Record<string, keyof BulkImportRow | 'type' | 'skip' | 'itemExtras'> = {
@@ -154,24 +155,39 @@ export function bulkImportColumns({ showVegBadge, featured }: BulkImportSampleOp
   ];
 }
 
+function sizesFor(opts: BulkImportSampleOptions, category: string, fallback: string[]) {
+  const named = uniqueNames(opts.sizesByCategory?.[category] ?? []);
+  return named.length ? named : uniqueNames(opts.sizes ?? fallback);
+}
+
 function sampleRows(opts: BulkImportSampleOptions): Record<string, string | number>[] {
   const { showVegBadge, featured } = opts;
-  const sizes = uniqueNames(opts.sizes ?? []);
-  const singleVariant = sizes[0] ?? '';
+  const cats = uniqueNames(opts.categories ?? []);
   const type = (value: string): Record<string, string> => (showVegBadge ? { type: value } : {});
   const pin = (value: string): Record<string, string> => (featured ? { featured: value } : {});
   const customize = (value: string): Record<string, string> => ({ customize_options: value });
   if (showVegBadge) {
-    return [
-      { category: 'Starters', item_name: 'Paneer tikka', description: 'Char-grilled cottage cheese', ...type('veg'), variant_name: 'Half', price_inr: 180, available: 'yes', ...pin('no'), ...customize('Extra butter:20; Less spicy'), image_url: '' },
-      { category: 'Starters', item_name: 'Paneer tikka', description: 'Char-grilled cottage cheese', ...type('veg'), variant_name: 'Full', price_inr: 280, available: 'yes', ...pin('no'), customize_options: '', image_url: '' },
-      { category: 'Mains', item_name: 'Butter chicken', description: 'Tomato gravy', ...type('non-veg'), variant_name: singleVariant, price_inr: 320, available: 'yes', ...pin('yes'), customize_options: '', image_url: '' },
+    const catA = cats[0] ?? 'Starters';
+    const catB = cats[1] ?? catA;
+    const aSizes = sizesFor(opts, catA, ['Half', 'Full']);
+    const bSizes = sizesFor(opts, catB, ['Half', 'Full']);
+    const rows: Record<string, string | number>[] = [
+      { category: catA, item_name: 'Paneer tikka', description: 'Char-grilled cottage cheese', ...type('veg'), variant_name: aSizes[0] ?? '', price_inr: 180, available: 'yes', ...pin('no'), ...customize('Extra butter:20; Less spicy'), image_url: '' },
     ];
+    if (aSizes[1]) {
+      rows.push({ category: catA, item_name: 'Paneer tikka', description: 'Char-grilled cottage cheese', ...type('veg'), variant_name: aSizes[1], price_inr: 280, available: 'yes', ...pin('no'), customize_options: '', image_url: '' });
+    }
+    rows.push({ category: catB, item_name: 'Butter chicken', description: 'Tomato gravy', ...type('non-veg'), variant_name: bSizes[0] ?? '', price_inr: 320, available: 'yes', ...pin('yes'), customize_options: '', image_url: '' });
+    return rows;
   }
+  const catA = cats[0] ?? 'Mobile';
+  const catB = cats[1] ?? 'Computer';
+  const aSizes = sizesFor(opts, catA, ['128GB', '256GB']);
+  const bSizes = sizesFor(opts, catB, []);
   return [
-    { category: 'Mobile', item_name: 'Vivo X1', description: '6.5" display, 128GB', variant_name: singleVariant || '128GB', price_inr: 15999, available: 'yes', ...pin('no'), customize_options: '', image_url: '' },
-    { category: 'Mobile', item_name: 'Vivo X1', description: '6.5" display, 128GB', variant_name: sizes[1] ?? '256GB', price_inr: 17999, available: 'yes', ...pin('no'), customize_options: '', image_url: '' },
-    { category: 'Computer', item_name: 'Office keyboard', description: '', variant_name: singleVariant, price_inr: 1299, available: 'yes', ...pin('yes'), customize_options: '', image_url: '' },
+    { category: catA, item_name: 'Vivo X1', description: '6.5" display, 128GB', variant_name: aSizes[0] ?? '128GB', price_inr: 15999, available: 'yes', ...pin('no'), customize_options: '', image_url: '' },
+    { category: catA, item_name: 'Vivo X1', description: '6.5" display, 128GB', variant_name: aSizes[1] ?? '256GB', price_inr: 17999, available: 'yes', ...pin('no'), customize_options: '', image_url: '' },
+    { category: catB, item_name: 'Office keyboard', description: '', variant_name: bSizes[0] ?? '', price_inr: 1299, available: 'yes', ...pin('yes'), customize_options: '', image_url: '' },
   ];
 }
 
@@ -260,7 +276,11 @@ function withListDropdowns(
         `<dataValidation type="list" allowBlank="1" showErrorMessage="${v.strict ? 1 : 0}" sqref="${v.sqref}"><formula1>${v.formula.startsWith('=') ? v.formula : `=${v.formula}`}</formula1></dataValidation>`,
     )
     .join('')}</dataValidations>`;
-  const bytes = new TextEncoder().encode(sheetXml(entry.content).replace('</worksheet>', `${block}</worksheet>`));
+  const xml = sheetXml(entry.content);
+  const next = xml.includes('</sheetData>')
+    ? xml.replace('</sheetData>', `</sheetData>${block}`)
+    : xml.replace('</worksheet>', `${block}</worksheet>`);
+  const bytes = new TextEncoder().encode(next);
   entry.content = bytes;
   entry.size = bytes.length;
   return new Uint8Array(XLSX.CFB.write(cfb, { fileType: 'zip', type: 'array', compression: true }) as ArrayBuffer);

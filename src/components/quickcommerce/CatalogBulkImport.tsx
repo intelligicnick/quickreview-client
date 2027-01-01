@@ -22,6 +22,12 @@ export function CatalogBulkImport({ hub, refresh }: { hub: Hub; refresh: (messag
     sizes: hub.priceVariantScope === 'category'
       ? hub.categories.flatMap((category) => category.priceVariants.map((variant) => variant.name))
       : hub.categories.flatMap((category) => category.items.flatMap((item) => (item.priceVariants ?? []).map((variant) => variant.name))),
+    sizesByCategory: Object.fromEntries(hub.categories.map((category) => [
+      category.name,
+      hub.priceVariantScope === 'category'
+        ? category.priceVariants.map((variant) => variant.name)
+        : category.items.flatMap((item) => (item.priceVariants ?? []).map((variant) => variant.name)),
+    ])),
   };
   const columns = bulkImportColumns(sample).map((col) => {
     if (col === 'type') return 'type (veg/non-veg)';
