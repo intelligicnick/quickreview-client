@@ -3,13 +3,13 @@ import type { ApiFailure, ApiSuccess } from './types';
 
 const BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 
-/** Keep /api photos on the current origin so a 5174 tab is not blocked by CORP from 5173. */
+/** Keep /api photos on this origin. Helmet CORP blocks embedding API-host images on the merchant site. */
 export function mediaSrc(url?: string | null): string | undefined {
   if (!url) return undefined;
   if (url.startsWith('blob:') || url.startsWith('data:')) return url;
   try {
     const parsed = new URL(url, typeof location === 'undefined' ? 'http://localhost' : location.origin);
-    if (parsed.pathname.startsWith('/api/')) return `${BASE}${parsed.pathname}${parsed.search}`;
+    if (parsed.pathname.startsWith('/api/')) return `${parsed.pathname}${parsed.search}`;
   } catch {
     return url;
   }
