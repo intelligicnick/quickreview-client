@@ -91,13 +91,8 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
 
-  if (response.status === 401 && auth && retry && path !== '/api/auth/refresh') {
-    if (!accessToken && !hasSessionHint()) {
-      // Guest on marketing/auth pages — do not probe refresh (avoids 401 noise).
-    } else {
-      const refreshed = await tryRefresh();
-      if (refreshed) return api<T>(path, { ...options, retry: false });
-    }
+  if (await shouldRetryAfterRefresh(response.status, path, auth && retry)) {
+    return api<T>(path, { ...options, retry: false });
   }
 
   let payload: ApiSuccess<T> | ApiFailure | undefined;
@@ -117,7 +112,8 @@ export async function api<T>(path: string, options: RequestOptions = {}): Promis
   return payload.data;
 }
 
-export async function apiForm<T>(path: string, form: FormData, options: { method?: string } = {}): Promise<T> {
+export async function apiForm<T>(path: string, form: FormData, options: { method?: string; retry?: boolean } = {}): Promise<T> {
+  const retry = options.retry ?? true;
   const headers: Record<string, string> = { Accept: 'application/json' };
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
@@ -128,6 +124,12 @@ export async function apiForm<T>(path: string, form: FormData, options: { method
     body: form,
   });
 
+  // Photo uploads used to fail with "Unauthorized" after the access token expired,
+  // while JSON calls recovered through refresh. Retry FormData the same way.
+  if (await shouldRetryAfterRefresh(response.status, path, retry)) {
+    return apiForm<T>(path, form, { ...options, retry: false });
+  }
+
   let payload: ApiSuccess<T> | ApiFailure | undefined;
   try {
     payload = (await response.json()) as ApiSuccess<T> | ApiFailure;
@@ -145,7 +147,7 @@ export async function apiForm<T>(path: string, form: FormData, options: { method
   return payload.data;
 }
 
-export async function apiBlob(path: string): Promise<Blob> {
+export async function apiBlob(path: string, retry = true): Promise<Blob> {
   const headers: Record<string, string> = {};
   if (accessToken) headers.Authorization = `Bearer ${accessToken}`;
 
@@ -153,10 +155,22 @@ export async function apiBlob(path: string): Promise<Blob> {
     credentials: 'include',
     headers,
   });
+  if (await shouldRetryAfterRefresh(response.status, path, retry)) {
+    return apiBlob(path, false);
+  }
   if (!response.ok) {
     throw new ApiError(response.statusText, response.status, 'REQUEST_FAILED');
   }
   return response.blob();
+}
+
+async function shouldRetryAfterRefresh(status: number, path: string, retry: boolean): Promise<boolean> {
+  if (status !== 401 || !retry || path === '/api/auth/refresh') return false;
+  if (!accessToken && !hasSessionHint()) {
+    // Guest on marketing/auth pages — do not probe refresh (avoids 401 noise).
+    return false;
+  }
+  return tryRefresh();
 }
 
 let refreshInFlight: Promise<boolean> | null = null;
